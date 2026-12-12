@@ -67,3 +67,6 @@ composer.phar
 
 # Local editor checkout fetched during build
 exelearning/
+
+/.stryker-tmp/
+/reports/mutation/

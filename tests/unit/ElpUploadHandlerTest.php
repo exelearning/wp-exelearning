@@ -515,12 +515,17 @@ class ElpUploadHandlerTest extends WP_UnitTestCase {
 	 * documents (svg, xml); those have to go through the hardened proxy.
 	 */
 	public function test_security_htaccess_blocks_direct_svg_and_xml() {
+		$upload_dir = wp_upload_dir();
+		$path       = trailingslashit( $upload_dir['basedir'] ) . 'exelearning/.htaccess';
+		// The upload flow creates the directory before writing the guard file;
+		// without this the test depends on an earlier test having created it.
+		wp_mkdir_p( dirname( $path ) );
+		$this->cleanup_paths[] = $path;
+
 		$method = new ReflectionMethod( ExeLearning_Elp_Upload_Handler::class, 'create_security_htaccess' );
 		$method->setAccessible( true );
 		$method->invoke( $this->handler );
 
-		$upload_dir = wp_upload_dir();
-		$path       = trailingslashit( $upload_dir['basedir'] ) . 'exelearning/.htaccess';
 		$this->assertFileExists( $path );
 
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
@@ -531,10 +536,6 @@ class ElpUploadHandlerTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'txt|xml)', $content );
 		// But it must still allow ordinary static assets.
 		$this->assertStringContainsString( 'gif|webp', $content );
-
-		if ( file_exists( $path ) ) {
-			unlink( $path );
-		}
 	}
 
 	/**

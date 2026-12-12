@@ -41,6 +41,7 @@
 /codecov.yml
 /composer.json
 /composer.lock
+/infection.json5
 /Makefile
 /package.json
 /package-lock.json
@@ -90,3 +91,7 @@ node_modules
 .idea
 sftp-config.json
 *.elpx
+
+/stryker.config.json
+/.stryker-tmp/
+/reports/mutation/

@@ -464,11 +464,15 @@ class ReprocessorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * needs_reprocessing() is true when the extraction directory is gone.
+	 * needs_reprocessing() is true when the extraction directory is gone, even
+	 * though other packages are still extracted next to it.
 	 */
 	public function test_needs_reprocessing_true_when_extraction_dir_missing() {
 		$fixture = $this->make_elpx_attachment( true );
 		$id      = $fixture['id'];
+		$other   = wp_upload_dir()['basedir'] . '/exelearning/' . str_repeat( 'b', 40 );
+		wp_mkdir_p( $other );
+		$this->cleanup_paths[] = $other;
 
 		// Metadata points at a hash whose directory does not exist.
 		update_post_meta( $id, '_exelearning_extracted', str_repeat( 'a', 40 ) );

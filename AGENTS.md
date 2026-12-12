@@ -107,6 +107,8 @@ formatting needs correction. Do not replace the repository ruleset with a bare
 
 - PHP: `make lint`, `make test` (`FILTER=Name` narrows it), `make phpmd`; do not
   raise `phpmd.xml` budgets.
+- Test quality: `make test-mutation ARGS=<file>` (Infection, report-only; see
+  [mutation testing](docs/MUTATION-TESTING.md)).
 - Browser JS/block behavior: `npm run test:js`; affected UI flows: `make test-e2e`.
 - Translations: `make translations` (`composer make-translations`, vendored WP-CLI;
   never the wp-env container's `wp`), then `make check-untranslated`; commit the
@@ -147,6 +149,7 @@ for placeholders. JS strings/nonces/URLs use the existing localization pipeline.
 Load only the skill relevant to the task. Local contracts override generic examples.
 - [blueprint](.agents/skills/blueprint/SKILL.md): WordPress Playground blueprint JSON.
 - [github-actions-hardening](.agents/skills/github-actions-hardening/SKILL.md): Author/review GitHub Actions workflows.
+- [mutation-testing](.agents/skills/mutation-testing/SKILL.md): Infection runs, local or manual CI, and escaped mutants.
 - [playwright-cli](.agents/skills/playwright-cli/SKILL.md): Terminal browser exploration; keep the existing test runner.
 - [security-audit](.agents/skills/security-audit/SKILL.md): Requested vulnerability audits.
 - [wp-block-development](.agents/skills/wp-block-development/SKILL.md): Existing Gutenberg block metadata and rendering.

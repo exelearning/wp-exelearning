@@ -20,12 +20,9 @@
 	var EDITOR_BASE = CONFIG.editorUrl || '';
 	var I18N = CONFIG.i18n || {};
 
-	var iframeEl = null;
-	var iframeReady = false;
-	var iframeLoadedAttachment = null;
-	var pendingExports = Object.create( null );
+	var worker = null;
 	var nextRequestId = 1;
-	var disposeTimer = null;
+	var busyCounts = new WeakMap();
 
 	function l10n( key, fallback ) {
 		return ( I18N[ key ] && String( I18N[ key ] ) ) || fallback;
@@ -42,111 +39,112 @@
 		return u.toString();
 	}
 
+	// Every listener, timer and pending request belongs to exactly one attachment.
 	function ensureIframe( attachmentId ) {
-		if ( iframeEl && iframeLoadedAttachment === attachmentId ) {
-			return Promise.resolve();
+		if ( worker && worker.id === attachmentId ) {
+			clearTimeout( worker.idle );
+			return worker;
+		}
+		if ( worker ) {
+			worker.dispose( new Error( 'Attachment changed' ) );
 		}
 
-		disposeIframe();
-
-		return new Promise( function( resolve, reject ) {
-			iframeEl = document.createElement( 'iframe' );
-			iframeEl.setAttribute( 'aria-hidden', 'true' );
-			iframeEl.setAttribute( 'tabindex', '-1' );
-			iframeEl.setAttribute( 'title', 'eXeLearning export worker' );
-			iframeEl.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;border:0;visibility:hidden;';
-			iframeEl.src = exportBootstrapUrl( attachmentId );
-			iframeLoadedAttachment = attachmentId;
-			iframeReady = false;
-
-			var readyHandler = function( event ) {
-				var data = event.data || {};
-				if ( data.type === 'EXELEARNING_READY' || data.type === 'DOCUMENT_LOADED' ) {
-					if ( event.source === iframeEl.contentWindow ) {
-						iframeReady = true;
-						window.removeEventListener( 'message', readyHandler );
-						resolve();
-					}
-				}
-			};
-
-			window.addEventListener( 'message', readyHandler );
-
-			iframeEl.addEventListener( 'error', function() {
-				window.removeEventListener( 'message', readyHandler );
-				reject( new Error( 'iframe failed to load' ) );
-			} );
-
-			document.body.appendChild( iframeEl );
-
-			setTimeout( function() {
-				if ( ! iframeReady ) {
-					window.removeEventListener( 'message', readyHandler );
-					reject( new Error( 'export iframe timeout' ) );
-				}
-			}, 45000 );
+		var frame = document.createElement( 'iframe' );
+		var url = exportBootstrapUrl( attachmentId );
+		var origin = new URL( url ).origin;
+		var requests = new Map();
+		var state = { id: attachmentId, dispose: dispose, request: request, active: 0 };
+		worker = state;
+		var resolveReady, rejectReady;
+		state.ready = new Promise( function( resolve, reject ) {
+			resolveReady = resolve;
+			rejectReady = reject;
 		} );
-	}
 
-	function disposeIframe() {
-		if ( iframeEl && iframeEl.parentNode ) {
-			iframeEl.parentNode.removeChild( iframeEl );
-		}
-		iframeEl = null;
-		iframeReady = false;
-		iframeLoadedAttachment = null;
-		pendingExports = Object.create( null );
-	}
-
-	function scheduleDispose() {
-		if ( disposeTimer ) {
-			clearTimeout( disposeTimer );
-		}
-		disposeTimer = setTimeout( disposeIframe, 60000 );
-	}
-
-	window.addEventListener( 'message', function( event ) {
-		if ( ! iframeEl || event.source !== iframeEl.contentWindow ) {
-			return;
-		}
-		var data = event.data || {};
-		var requestId = data.requestId;
-		if ( ! requestId || ! pendingExports[ requestId ] ) {
-			return;
-		}
-		var pending = pendingExports[ requestId ];
-		delete pendingExports[ requestId ];
-
-		if ( data.type === 'WP_EXPORT_FILE' && data.bytes ) {
-			pending.resolve( {
-				bytes: data.bytes,
-				filename: data.filename,
-				mimeType: data.mimeType,
-			} );
-		} else if ( data.type === 'WP_REQUEST_EXPORT_ERROR' || data.error ) {
-			pending.reject( new Error( data.error || 'Export failed' ) );
-		}
-	} );
-
-	function requestExport( format ) {
-		return new Promise( function( resolve, reject ) {
-			if ( ! iframeEl || ! iframeReady || ! iframeEl.contentWindow ) {
-				reject( new Error( 'Editor iframe not ready' ) );
+		function dispose( error ) {
+			if ( worker !== state ) {
 				return;
 			}
-			var requestId = 'exe-' + ( nextRequestId++ );
-			pendingExports[ requestId ] = { resolve: resolve, reject: reject };
-			iframeEl.contentWindow.postMessage(
-				{ type: 'WP_REQUEST_EXPORT', requestId: requestId, data: { format: format } },
-				'*'
-			);
-			setTimeout( function() {
-				if ( pendingExports[ requestId ] ) {
-					delete pendingExports[ requestId ];
-					reject( new Error( 'Export timed out' ) );
+			worker = null;
+			clearTimeout( timeout );
+			clearTimeout( state.idle );
+			window.removeEventListener( 'message', receive );
+			frame.removeEventListener( 'error', failed );
+			frame.remove();
+			rejectReady( error );
+			requests.forEach( function( pending ) {
+				clearTimeout( pending.timer );
+				pending.reject( error );
+			} );
+			requests.clear();
+		}
+
+		function failed() {
+			dispose( new Error( 'iframe failed to load' ) );
+		}
+
+		function receive( event ) {
+			if ( worker !== state || event.source !== frame.contentWindow || event.origin !== origin ) {
+				return;
+			}
+			var data = event.data || {};
+			if ( data.type === 'EXELEARNING_READY' || data.type === 'DOCUMENT_LOADED' ) {
+				clearTimeout( timeout );
+				frame.removeEventListener( 'error', failed );
+				resolveReady();
+				return;
+			}
+			var pending = requests.get( data.requestId );
+			if ( ! pending || ( data.type !== 'WP_EXPORT_FILE' && data.type !== 'WP_REQUEST_EXPORT_ERROR' ) ) {
+				return;
+			}
+			requests.delete( data.requestId );
+			clearTimeout( pending.timer );
+			if ( data.type === 'WP_REQUEST_EXPORT_ERROR' || data.error ) {
+				pending.reject( new Error( data.error || 'Export failed' ) );
+			} else if ( ( data.bytes instanceof ArrayBuffer || ArrayBuffer.isView( data.bytes ) ) && data.bytes.byteLength ) {
+				pending.resolve( data );
+			} else {
+				pending.reject( new Error( 'Invalid export bytes' ) );
+			}
+		}
+
+		function request( format ) {
+			return new Promise( function( resolve, reject ) {
+				if ( worker !== state || ! frame.contentWindow ) {
+					throw new Error( 'Editor iframe not ready' );
 				}
-			}, 120000 );
-		} );
+				var requestId = 'exe-' + ( nextRequestId++ );
+				var timer = setTimeout( function() {
+					requests.delete( requestId );
+					reject( new Error( 'Export timed out' ) );
+				}, 120000 );
+				requests.set( requestId, { resolve: resolve, reject: reject, timer: timer } );
+				try {
+					frame.contentWindow.postMessage(
+						{ type: 'WP_REQUEST_EXPORT', requestId: requestId, data: { format: format } },
+						origin
+					);
+				} catch ( error ) {
+					requests.delete( requestId );
+					clearTimeout( timer );
+					reject( error );
+				}
+			} );
+		}
+
+		var timeout = setTimeout( function() {
+			dispose( new Error( 'export iframe timeout' ) );
+		}, 45000 );
+		frame.setAttribute( 'aria-hidden', 'true' );
+		frame.setAttribute( 'tabindex', '-1' );
+		frame.setAttribute( 'title', 'eXeLearning export worker' );
+		frame.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;border:0;visibility:hidden;';
+		frame.src = url;
+		window.addEventListener( 'message', receive );
+		frame.addEventListener( 'error', failed );
+		document.body.appendChild( frame );
+		return state;
 	}
 
 	function triggerDownload( blob, filename ) {
@@ -175,27 +173,27 @@
 		if ( ! container ) {
 			return;
 		}
-		if ( busy ) {
+		var count = ( busyCounts.get( container ) || 0 ) + ( busy ? 1 : -1 );
+		busyCounts.set( container, count );
+		if ( count > 0 ) {
 			container.setAttribute( 'data-busy', '1' );
 		} else {
 			container.removeAttribute( 'data-busy' );
 		}
 	}
 
-	function showStatus( container, message ) {
-		var existing = container.querySelector( '.exelearning-download__status' );
-		if ( ! message ) {
-			if ( existing ) {
-				existing.remove();
-			}
-			return;
+	function showFailure( container ) {
+		var previous = container.querySelector( '.exelearning-download__status' );
+		if ( previous ) {
+			previous.remove();
 		}
-		if ( ! existing ) {
-			existing = document.createElement( 'span' );
-			existing.className = 'exelearning-download__status';
-			container.appendChild( existing );
-		}
-		existing.textContent = message;
+		// Each timeout only removes the message that scheduled it.
+		var status = document.createElement( 'span' );
+		status.className = 'exelearning-download__status';
+		status.setAttribute( 'role', 'status' );
+		status.textContent = l10n( 'failed', 'Download failed. Please try again.' );
+		container.appendChild( status );
+		setTimeout( function() { status.remove(); }, 4000 );
 	}
 
 	function closeAllMenus() {
@@ -279,9 +277,11 @@
 
 		setBusy( container, true );
 
-		return ensureIframe( attachmentId )
+		var state = ensureIframe( attachmentId );
+		state.active++;
+		return state.ready
 			.then( function() {
-				return requestExport( format );
+				return state.request( format );
 			} )
 			.then( function( result ) {
 				var mime = result.mimeType || ( format === 'epub3' ? 'application/epub+zip' : 'application/zip' );
@@ -291,17 +291,20 @@
 			.catch( function( err ) {
 				console.error( '[wp-exe-download]', err );
 				if ( container ) {
-					showStatus( container, l10n( 'failed', 'Download failed. Please try again.' ) );
-					setTimeout( function() { showStatus( container, '' ); }, 4000 );
+					showFailure( container );
 				}
 				throw err;
 			} )
 			.finally( function() {
 				setBusy( container, false );
-				if ( container && ! container.querySelector( '.exelearning-download__status' ) ) {
-					showStatus( container, '' );
+				state.active--;
+				if ( worker === state && ! state.active ) {
+					state.idle = setTimeout( function() {
+						if ( ! state.active ) {
+							state.dispose();
+						}
+					}, 60000 );
 				}
-				scheduleDispose();
 			} );
 	}
 
@@ -331,6 +334,10 @@
 			return;
 		}
 
+		if ( target.disabled || target.classList.contains( 'exelearning-download__item--disabled' ) ) {
+			event.preventDefault();
+			return;
+		}
 		var format = target.getAttribute( 'data-format' );
 		var suffix = target.getAttribute( 'data-suffix' ) || '';
 		var attachmentId = parseInt( container.getAttribute( 'data-attachment-id' ), 10 );
@@ -346,7 +353,7 @@
 			elpUrl: elpUrl,
 			slug: slug,
 			container: container,
-		} );
+		} ).catch( function() { /* downloadFormat already reported the error. */ } );
 	}
 
 	/**

@@ -298,6 +298,27 @@ test-verbose: start-if-not-running
 #   is_uploaded_file() gate
 MIN_COVERAGE ?= 94
 
+# Mutation testing with Infection (docs/MUTATION-TESTING.md). Needs wp-env
+# started with --xdebug=coverage, like test-coverage. The pinned PHAR keeps
+# Infection (PHP 8.3+) out of composer.json, whose dev dependencies must still
+# install on PHP 8.0; its checksum is verified on every run. ARGS takes source
+# paths and Infection options, e.g. ARGS=includes/class-content-proxy.php; the
+# container has no git, so pass changed files as paths, not --git-diff-*.
+# The PHPUnit call first installs the test database once; Infection's own runs
+# then skip WordPress's per-process reinstall (WP_TESTS_SKIP_INSTALL), which
+# would otherwise cost more than most mutants' tests. Older reports are removed
+# first: a run that mutates nothing writes none.
+INFECTION_VERSION := 0.35.15
+INFECTION_SHA256 := 3332e52a23bacbd8dccb1311d148d7ff588e41dd59ca1a53d0a251e22812ee18
+INFECTION_PHAR := vendor/infection-$(INFECTION_VERSION).phar
+
+test-mutation: start-if-not-running
+	@[ -f $(INFECTION_PHAR) ] || curl -fsSL -o $(INFECTION_PHAR) https://github.com/infection/infection/releases/download/$(INFECTION_VERSION)/infection.phar
+	@echo "$(INFECTION_SHA256)  $(INFECTION_PHAR)" | shasum -a 256 -c - >/dev/null || { rm -f $(INFECTION_PHAR); echo "Infection PHAR checksum mismatch; removed it, run again to download it." >&2; exit 1; }
+	@rm -rf artifacts/mutation
+	npx wp-env run tests-cli --env-cwd=wp-content/plugins/exelearning ./vendor/bin/phpunit --list-tests >/dev/null
+	npx wp-env run tests-cli --env-cwd=wp-content/plugins/exelearning env WP_TESTS_SKIP_INSTALL=1 EXELEARNING_MUTATION_RUN=1 php -d memory_limit=1G $(INFECTION_PHAR) --no-interaction --only-covering-test-cases $(ARGS)
+
 # Run tests with code coverage report.
 # IMPORTANT: Requires wp-env started with Xdebug enabled:
 #   npx wp-env start --xdebug=coverage
@@ -650,6 +671,7 @@ help:
 	@echo "                         make test FILE=tests/MyTest.php"
 	@echo "                         make test FILE=tests/MyTest.php FILTER=test_my_feature"
 	@echo "  test-coverage      - Run PHPUnit with coverage (requires: npx wp-env start --xdebug=coverage)"
+	@echo "  test-mutation      - Run Infection mutation testing (same requirement). ARGS=<paths or options>"
 	@echo ""
 	@echo "  test-e2e           - Run E2E tests (non-interactive)"
 	@echo "  test-e2e-visual    - Run E2E tests with visual test UI"
