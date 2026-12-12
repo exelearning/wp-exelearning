@@ -35,14 +35,8 @@ function _manually_load_plugin() {
 
 tests_add_filter( 'muplugins_loaded', '_manually_load_plugin' );
 
-// Tests write uploads to a directory of their own, through WordPress's
-// upload_dir filter (only the filesystem side: URLs are unchanged), emptied
-// when each PHPUnit process starts and removed when it exits. Files a test
-// leaves behind, for example when a mutant makes it fail before its cleanup,
-// never reach the next process, and the test site's uploads are never touched.
-// The suite shares one database, so one PHPUnit process runs at a time; a
-// process killed by a timeout leaves the directory for the next to empty.
-$_exelearning_uploads = sys_get_temp_dir() . '/exelearning-test-uploads';
+// A timed-out process may leave files behind. Never reuse another process's directory.
+$_exelearning_uploads = sys_get_temp_dir() . '/exelearning-test-uploads-' . bin2hex( random_bytes( 12 ) );
 
 /**
  * Deletes a directory tree without the plugin's code, which may be mutated.
@@ -50,7 +44,7 @@ $_exelearning_uploads = sys_get_temp_dir() . '/exelearning-test-uploads';
  * @param string $dir Directory to delete.
  */
 function _exelearning_delete_test_uploads( $dir ) {
-	if ( ! is_dir( $dir ) ) {
+	if ( is_link( $dir ) || ! is_dir( $dir ) ) {
 		return;
 	}
 	$items = new RecursiveIteratorIterator(
@@ -63,8 +57,9 @@ function _exelearning_delete_test_uploads( $dir ) {
 	rmdir( $dir );
 }
 
-_exelearning_delete_test_uploads( $_exelearning_uploads );
-mkdir( $_exelearning_uploads, 0777, true );
+if ( ! mkdir( $_exelearning_uploads, 0700 ) ) {
+	throw new RuntimeException( 'Cannot create private test uploads directory.' );
+}
 register_shutdown_function( '_exelearning_delete_test_uploads', $_exelearning_uploads );
 // In mutation runs (make test-mutation), relative paths resolve inside it too,
 // but not in the uploads base itself: a mutant that drops the base from a path

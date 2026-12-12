@@ -120,8 +120,8 @@ assertions:
   later mutant, which then count as killed.
 - Mutants can write files outside the paths the tests expect, or delete
   them. `tests/bootstrap.php` therefore gives the tests an uploads directory
-  of their own (through the `upload_dir` filter), emptied when each PHPUnit
-  process starts: whatever one mutant leaves behind never reaches the next
+  of their own (through the `upload_dir` filter), created with a random name for each
+  PHPUnit process and removed at shutdown. Even after a timeout, whatever one mutant leaves behind never reaches the next
   one, and the test site's own uploads are never touched. In mutation runs
   the tests also run from a subdirectory of it, so a mutant that turns a path
   into a relative one writes there and not into the plugin tree.
