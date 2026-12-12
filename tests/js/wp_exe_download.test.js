@@ -330,6 +330,15 @@ function installIframeHarness() {
 			realAddEventListener( type, fn, opts );
 		};
 
+		const realRemoveEventListener = element.removeEventListener.bind( element );
+		element.removeEventListener = ( type, fn, opts ) => {
+			if ( 'error' === type ) {
+				frame.errorHandlers = frame.errorHandlers.filter( handler => handler !== fn );
+				return;
+			}
+			realRemoveEventListener( type, fn, opts );
+		};
+
 		frames.push( frame );
 		return element;
 	};
@@ -758,6 +767,19 @@ describe( 'wp-exe-download: exports that never finish', () => {
 			await vi.advanceTimersByTimeAsync( 0 );
 		}
 	}
+
+	it( 'accepts DOCUMENT_LOADED alone and retires the initialization error handler', async () => {
+		const pending = window.wpExeDownload.downloadFormat( {
+			format: 'html5', attachmentId: ++nextAttachmentId,
+		} );
+		const frame = currentFrame();
+		fromEditor( frame, { type: 'DOCUMENT_LOADED' } );
+		await settleFake();
+		expect( frame.posted ).toHaveLength( 1 );
+		expect( frame.errorHandlers ).toHaveLength( 0 );
+		answerExport( frame );
+		await pending;
+	} );
 
 	it( 'gives up on an editor that never reports itself ready', async () => {
 		const container = renderButton();
