@@ -347,7 +347,7 @@ function currentFrame() {
 /** Deliver a message to the page as if the editor iframe had sent it. */
 function fromEditor( frame, data ) {
 	window.dispatchEvent(
-		new window.MessageEvent( 'message', { data, source: frame.contentWindow } )
+		new window.MessageEvent( 'message', { data, source: frame.contentWindow, origin: 'http://example.test' } )
 	);
 }
 
@@ -563,6 +563,60 @@ describe( 'wp-exe-download: answers the export must not accept', () => {
 		await settle();
 		return { pending, frame, container };
 	}
+
+	it( 'shares readiness and keeps the button busy until both exports settle', async () => {
+		const container = renderButton();
+		const opts = { attachmentId: ++nextAttachmentId, format: 'html5', container };
+		const first = window.wpExeDownload.downloadFormat( opts );
+		const second = window.wpExeDownload.downloadFormat( opts );
+		const frame = currentFrame();
+		reportReady( frame );
+		await settle();
+		expect( frame.posted ).toHaveLength( 2 );
+		answerExport( frame );
+		await second;
+		expect( container.hasAttribute( 'data-busy' ) ).toBe( true );
+		answerExport( frame, { requestId: frame.posted[ 0 ].requestId } );
+		await first;
+		expect( container.hasAttribute( 'data-busy' ) ).toBe( false );
+		expect( downloads ).toHaveLength( 2 );
+	} );
+
+	it( 'ignores unrelated messages, wrong origins and duplicate replies', async () => {
+		const { pending, frame } = await pendingExport();
+		const requestId = lastRequestId( frame );
+		window.dispatchEvent( new window.MessageEvent( 'message', {
+			origin: 'https://other.test', source: frame.contentWindow,
+			data: { type: 'WP_REQUEST_EXPORT_ERROR', requestId },
+		} ) );
+		fromEditor( frame, { type: 'PROGRESS', requestId } );
+		answerExport( frame );
+		answerExport( frame );
+		await pending;
+		expect( downloads ).toHaveLength( 1 );
+	} );
+
+	it( 'rejects malformed bytes immediately', async () => {
+		const { pending, frame } = await pendingExport();
+		answerExport( frame, { bytes: 'invalid' } );
+		await expect( pending ).rejects.toThrow( 'Invalid export bytes' );
+	} );
+
+	it( 'settles a pending export on attachment change and retries a failed load', async () => {
+		const { pending } = await pendingExport();
+		const opts = { attachmentId: ++nextAttachmentId, format: 'html5' };
+		const next = window.wpExeDownload.downloadFormat( opts );
+		await expect( pending ).rejects.toThrow( 'Attachment changed' );
+		const failed = currentFrame();
+		failed.errorHandlers[ 0 ]();
+		await expect( next ).rejects.toThrow( 'failed to load' );
+		const retry = window.wpExeDownload.downloadFormat( opts );
+		expect( currentFrame() ).not.toBe( failed );
+		reportReady( currentFrame() );
+		await settle();
+		answerExport( currentFrame() );
+		await retry;
+	} );
 
 	it( 'ignores an answer that came from some other window', async () => {
 		const { pending, frame } = await pendingExport();
