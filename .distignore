@@ -91,3 +91,7 @@ node_modules
 .idea
 sftp-config.json
 *.elpx
+
+/stryker.config.json
+/.stryker-tmp/
+/reports/mutation/
