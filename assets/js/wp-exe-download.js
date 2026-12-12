@@ -182,20 +182,18 @@
 		}
 	}
 
-	function showStatus( container, message ) {
-		var existing = container.querySelector( '.exelearning-download__status' );
-		if ( ! message ) {
-			if ( existing ) {
-				existing.remove();
-			}
-			return;
+	function showFailure( container ) {
+		var previous = container.querySelector( '.exelearning-download__status' );
+		if ( previous ) {
+			previous.remove();
 		}
-		if ( ! existing ) {
-			existing = document.createElement( 'span' );
-			existing.className = 'exelearning-download__status';
-			container.appendChild( existing );
-		}
-		existing.textContent = message;
+		// Each timeout only removes the message that scheduled it.
+		var status = document.createElement( 'span' );
+		status.className = 'exelearning-download__status';
+		status.setAttribute( 'role', 'status' );
+		status.textContent = l10n( 'failed', 'Download failed. Please try again.' );
+		container.appendChild( status );
+		setTimeout( function() { status.remove(); }, 4000 );
 	}
 
 	function closeAllMenus() {
@@ -293,16 +291,12 @@
 			.catch( function( err ) {
 				console.error( '[wp-exe-download]', err );
 				if ( container ) {
-					showStatus( container, l10n( 'failed', 'Download failed. Please try again.' ) );
-					setTimeout( function() { showStatus( container, '' ); }, 4000 );
+					showFailure( container );
 				}
 				throw err;
 			} )
 			.finally( function() {
 				setBusy( container, false );
-				if ( container && ! container.querySelector( '.exelearning-download__status' ) ) {
-					showStatus( container, '' );
-				}
 				state.active--;
 				if ( worker === state && ! state.active ) {
 					state.idle = setTimeout( function() {

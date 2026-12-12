@@ -799,6 +799,25 @@ describe( 'wp-exe-download: exports that never finish', () => {
 		expect( container.hasAttribute( 'data-busy' ) ).toBe( false );
 	} );
 
+	it( 'gives a failed retry its own four seconds of feedback', async () => {
+		const container = renderButton();
+		const opts = { format: 'html5', attachmentId: ++nextAttachmentId, container };
+		async function failLoad() {
+			const pending = window.wpExeDownload.downloadFormat( opts );
+			await settleFake();
+			currentFrame().errorHandlers.forEach( ( fn ) => fn() );
+			await expect( pending ).rejects.toThrow( 'iframe failed to load' );
+		}
+
+		await failLoad();
+		await vi.advanceTimersByTimeAsync( 3000 );
+		await failLoad();
+		await vi.advanceTimersByTimeAsync( 1000 );
+		expect( container.querySelectorAll( '.exelearning-download__status' ) ).toHaveLength( 1 );
+		await vi.advanceTimersByTimeAsync( 3000 );
+		expect( container.querySelector( '.exelearning-download__status' ) ).toBeNull();
+	} );
+
 	it( 'clears the failure message once the reader has had time to see it', async () => {
 		const container = renderButton();
 		const pending = window.wpExeDownload.downloadFormat( {
