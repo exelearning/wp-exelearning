@@ -41,8 +41,8 @@ class ExeLearning_Preview_Proxy_Recording extends ExeLearning_Preview_Proxy {
  * Class PreviewProxyTest.
  *
  * Both classes are named: the routes are thin over the store, so a test of the
- * REST surface runs store code too, and @covers discards anything executed
- * outside the classes it names.
+ * REST surface runs store code too, and the covers annotation discards anything
+ * executed outside the classes it names.
  *
  * @covers ExeLearning_Preview_Proxy
  * @covers ExeLearning_Preview_Snapshot_Store
