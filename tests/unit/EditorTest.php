@@ -24,7 +24,10 @@ class EditorTest extends WP_UnitTestCase {
 	 */
 	public function set_up() {
 		parent::set_up();
-		$this->editor = new ExeLearning_Editor();
+		// Start from a fresh script registry: scripts another test enqueued
+		// (and their dependencies) would otherwise still count as enqueued.
+		$GLOBALS['wp_scripts'] = null;
+		$this->editor          = new ExeLearning_Editor();
 	}
 
 	/**
@@ -258,9 +261,6 @@ class EditorTest extends WP_UnitTestCase {
 	 * Test enqueue_editor_scripts does nothing on non-allowed pages.
 	 */
 	public function test_enqueue_editor_scripts_skips_non_allowed() {
-		// Dequeue any existing scripts.
-		wp_dequeue_script( 'exelearning-editor' );
-
 		$this->editor->enqueue_editor_scripts( 'options-general.php' );
 
 		$this->assertFalse( wp_script_is( 'exelearning-editor', 'enqueued' ) );

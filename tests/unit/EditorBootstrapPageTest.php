@@ -74,10 +74,11 @@ class ExeLearning_Editor_Recording extends ExeLearning_Editor {
 /**
  * Class EditorBootstrapPageTest.
  *
- * Deliberately without a @covers annotation. What is under test here is the
- * view file, not a class, and @covers would restrict attribution to the named
- * class and discard everything the view itself executed — which is the whole
- * point of this file.
+ * Deliberately without a `covers` annotation. What is under test here is the
+ * view file, not a class, and the annotation would restrict attribution to the
+ * named class and discard everything the view itself executed — which is the
+ * whole point of this file. (Written without the at-sign on purpose: PHPUnit
+ * reads one at the start of a word as a real, and here invalid, annotation.)
  */
 class EditorBootstrapPageTest extends WP_UnitTestCase {
 

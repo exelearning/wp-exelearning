@@ -34,6 +34,30 @@ class ElpFileServiceParserTest extends WP_UnitTestCase {
 	private static $test_elp_v2;
 
 	/**
+	 * Files and folders a test writes, removed in tear_down() even when an
+	 * assertion fails first. Leftovers would break later runs: a stale
+	 * extraction folder makes every following test_extract() fail.
+	 *
+	 * @var string[]
+	 */
+	private $cleanup_paths = array();
+
+	/**
+	 * Remove what the test registered for cleanup.
+	 */
+	public function tear_down() {
+		foreach ( $this->cleanup_paths as $path ) {
+			if ( is_dir( $path ) ) {
+				ExeLearning_Filesystem::recursive_delete( $path );
+			} elseif ( file_exists( $path ) ) {
+				unlink( $path );
+			}
+		}
+		$this->cleanup_paths = array();
+		parent::tear_down();
+	}
+
+	/**
 	 * Set up test fixtures.
 	 */
 	public static function set_up_before_class() {
@@ -278,6 +302,7 @@ class ElpFileServiceParserTest extends WP_UnitTestCase {
 	public function test_extract() {
 		$service     = new ExeLearning_Elp_File_Service();
 		$extract_dir = self::$fixtures_path . '/extracted-test';
+		$this->cleanup_paths[] = $extract_dir;
 
 		$result = $service->extract( self::$test_elp_v3, $extract_dir );
 
@@ -285,11 +310,6 @@ class ElpFileServiceParserTest extends WP_UnitTestCase {
 		$this->assertDirectoryExists( $extract_dir );
 		$this->assertFileExists( $extract_dir . '/index.html' );
 		$this->assertFileExists( $extract_dir . '/content.xml' );
-
-		// Cleanup.
-		unlink( $extract_dir . '/index.html' );
-		unlink( $extract_dir . '/content.xml' );
-		rmdir( $extract_dir );
 	}
 
 	/**
@@ -298,17 +318,12 @@ class ElpFileServiceParserTest extends WP_UnitTestCase {
 	public function test_extract_creates_directory() {
 		$service     = new ExeLearning_Elp_File_Service();
 		$extract_dir = self::$fixtures_path . '/new-directory/nested';
+		$this->cleanup_paths[] = dirname( $extract_dir );
 
 		$result = $service->extract( self::$test_elp_v3, $extract_dir );
 
 		$this->assertTrue( $result );
 		$this->assertDirectoryExists( $extract_dir );
-
-		// Cleanup.
-		unlink( $extract_dir . '/index.html' );
-		unlink( $extract_dir . '/content.xml' );
-		rmdir( $extract_dir );
-		rmdir( dirname( $extract_dir ) );
 	}
 
 	/**
@@ -327,6 +342,7 @@ class ElpFileServiceParserTest extends WP_UnitTestCase {
 	 */
 	public function test_parse_non_zip_file() {
 		$text_file = self::$fixtures_path . '/not-a-zip.elpx';
+		$this->cleanup_paths[] = $text_file;
 		file_put_contents( $text_file, 'This is not a zip file' );
 
 		$service = new ExeLearning_Elp_File_Service();
@@ -335,7 +351,6 @@ class ElpFileServiceParserTest extends WP_UnitTestCase {
 		$this->assertWPError( $result );
 		$this->assertEquals( 'elp_not_zip', $result->get_error_code() );
 
-		unlink( $text_file );
 	}
 
 	/**
@@ -343,6 +358,7 @@ class ElpFileServiceParserTest extends WP_UnitTestCase {
 	 */
 	public function test_parse_invalid_elp_no_content() {
 		$invalid_elp = self::$fixtures_path . '/invalid-no-content.elpx';
+		$this->cleanup_paths[] = $invalid_elp;
 		$zip         = new ZipArchive();
 		$zip->open( $invalid_elp, ZipArchive::CREATE | ZipArchive::OVERWRITE );
 		$zip->addFromString( 'random.txt', 'Random content' );
@@ -354,7 +370,6 @@ class ElpFileServiceParserTest extends WP_UnitTestCase {
 		$this->assertWPError( $result );
 		$this->assertEquals( 'elp_invalid', $result->get_error_code() );
 
-		unlink( $invalid_elp );
 	}
 
 	/**
@@ -362,6 +377,7 @@ class ElpFileServiceParserTest extends WP_UnitTestCase {
 	 */
 	public function test_parse_invalid_xml() {
 		$invalid_elp = self::$fixtures_path . '/invalid-xml.elpx';
+		$this->cleanup_paths[] = $invalid_elp;
 		$zip         = new ZipArchive();
 		$zip->open( $invalid_elp, ZipArchive::CREATE | ZipArchive::OVERWRITE );
 		$zip->addFromString( 'content.xml', 'Not valid XML <unclosed' );
@@ -374,7 +390,6 @@ class ElpFileServiceParserTest extends WP_UnitTestCase {
 		$this->assertWPError( $result );
 		$this->assertEquals( 'elp_xml_error', $result->get_error_code() );
 
-		unlink( $invalid_elp );
 	}
 
 	/**
@@ -382,6 +397,7 @@ class ElpFileServiceParserTest extends WP_UnitTestCase {
 	 */
 	public function test_v3_without_properties() {
 		$path = self::$fixtures_path . '/test-v3-no-props.elpx';
+		$this->cleanup_paths[] = $path;
 		$zip  = new ZipArchive();
 		$zip->open( $path, ZipArchive::CREATE | ZipArchive::OVERWRITE );
 
@@ -398,7 +414,6 @@ class ElpFileServiceParserTest extends WP_UnitTestCase {
 		$this->assertEquals( '', $service->get_title() );
 		$this->assertEquals( 3, $service->get_version() );
 
-		unlink( $path );
 	}
 
 	/**

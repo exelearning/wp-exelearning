@@ -1,0 +1,39 @@
+// Mutation testing (Infection) for the plugin. Run it with `make test-mutation`;
+// see docs/MUTATION-TESTING.md.
+{
+    "$schema": "https://raw.githubusercontent.com/infection/infection/0.35.15/resources/schema.json",
+    "source": {
+        // The PHP the plugin owns. The main file and uninstall.php sit outside
+        // these directories on purpose: a header and require_once calls, and code
+        // that runs only when WordPress deletes the plugin.
+        "directories": ["includes", "admin", "public"],
+        "excludes": [
+            // Templates: mutating markup produces survivors nobody should chase.
+            "views/",
+            // Loaded only under WP-CLI, which PHPUnit does not run (as in
+            // phpunit.xml.dist's coverage exclusions).
+            "class-cli-command.php"
+        ]
+    },
+    "timeout": 60,
+    // A mutant that only runs out of time has not been caught by an assertion:
+    // report it as escaped so it stays visible.
+    "timeoutsAsEscaped": true,
+    // The WordPress test suite shares one database: parallel PHPUnit processes
+    // would reset each other's data. Keep a single thread.
+    "threads": 1,
+    // Mutated copies of the source go outside the plugin tree, where PHPCS,
+    // PHPMD and make-pot would otherwise pick them up. The path is inside the
+    // tests-cli container.
+    "tmpDir": "/tmp/infection",
+    "logs": {
+        "text": "artifacts/mutation/infection.log",
+        "html": "artifacts/mutation/infection.html",
+        "summaryJson": "artifacts/mutation/summary.json",
+        "json": "artifacts/mutation/infection.json",
+        "perMutator": "artifacts/mutation/per-mutator.md"
+    },
+    "mutators": {
+        "@default": true
+    }
+}

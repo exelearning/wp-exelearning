@@ -41,6 +41,7 @@
 /codecov.yml
 /composer.json
 /composer.lock
+/infection.json5
 /Makefile
 /package.json
 /package-lock.json

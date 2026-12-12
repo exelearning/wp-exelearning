@@ -391,6 +391,7 @@ class StylePackageTest extends WP_UnitTestCase {
 		return array(
 			'css'          => array( 'style.css', true ),
 			'svg nested'   => array( 'icons/a.svg', true ),
+			'upper case'   => array( 'img/Logo.PNG', true ),
 			'php'          => array( 'evil.php', false ),
 			'php upper'    => array( 'x/SHELL.PHP', false ),
 			'htaccess'     => array( 'x/.htaccess', false ),

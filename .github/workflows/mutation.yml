@@ -1,0 +1,192 @@
+---
+name: Mutation testing
+
+# Infection mutation testing (docs/MUTATION-TESTING.md). Report-only: no score
+# gates anything, but a run that writes no report, or a failed smoke check,
+# fails the job.
+#  - Pull requests mutate the PHP source files they change. When they change
+#    the mutation tooling, a smoke check runs too: a --noop run that must kill
+#    no mutant (the harness judges by assertions only) and a real run of a
+#    small file that must kill some.
+#  - On manual dispatch: the smoke check, then the whole configured scope or
+#    the paths given to the dispatch. There is no schedule: the code only
+#    changes through pull requests, which are already mutated.
+on:
+  pull_request:
+    paths:
+      - 'admin/**.php'
+      - 'includes/**.php'
+      - 'public/**.php'
+      - 'infection.json5'
+      - 'phpunit.xml.dist'
+      - 'tests/bootstrap.php'
+      - 'Makefile'
+      - 'scripts/mutation-scope.sh'
+      - '.github/workflows/mutation.yml'
+  workflow_dispatch:
+    inputs:
+      paths:
+        description: 'Space-separated source paths to mutate (empty = whole configured scope)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+# Grouped by event, and only pull request runs cancel each other: a manual
+# dispatch must not cancel a pull request run on the same branch, or the
+# reverse.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Decides what to mutate before anything expensive is installed.
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+      paths: ${{ steps.scope.outputs.paths }}
+      smoke: ${{ steps.scope.outputs.smoke }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          INPUT_PATHS: ${{ inputs.paths }}
+        run: |
+          bash scripts/mutation-scope.sh >> "$GITHUB_OUTPUT" 2>> "$GITHUB_STEP_SUMMARY"
+
+  infection:
+    needs: scope
+    if: needs.scope.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      COMPOSER_NO_INTERACTION: 1
+      COMPOSER_PROCESS_TIMEOUT: 0
+      COMPOSER_NO_AUDIT: 1
+      EVENT: ${{ github.event_name }}
+      PATHS: ${{ needs.scope.outputs.paths }}
+      SMOKE: ${{ needs.scope.outputs.smoke }}
+      # Small and fast: few mutants, each covered by one or two tests, which
+      # boot WordPress and write files.
+      SMOKE_PATH: includes/class-filesystem.php
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Same toolchain as ci.yml. Infection runs inside wp-env (PHP 8.3 with
+      # Xdebug), so the host PHP only installs the Composer dependencies.
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, intl, curl, dom, json, pdo, mysql, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: |
+          composer install --prefer-dist
+          npm ci
+
+      # The runtime MO, PHP and JS JSON translations are generated, not
+      # committed, and some tests load them (ci.yml builds them as well).
+      - name: Build runtime translations
+        run: |
+          composer make-mo
+          composer make-php
+          composer make-json
+
+      - name: Start wp-env with coverage
+        run: npx wp-env start --xdebug=coverage
+
+      # A --noop mutant changes nothing, so every one must escape: a detected
+      # one means something other than an assertion failed the tests.
+      - name: Smoke check
+        if: env.SMOKE == 'true'
+        run: |
+          make test-mutation ARGS="--no-progress --noop $SMOKE_PATH"
+          # Every --noop mutant must run and escape: none detected, uncovered or
+          # skipped. Timeouts are allowed: they count as escaped and depend on
+          # the runner.
+          jq -e '.stats | .escapedCount > 0 and .escapedCount + .timeOutCount == .totalMutantsCount' \
+            artifacts/mutation/summary.json \
+            || { echo "::error::Not every --noop mutant ran and escaped: something other than assertions decides the result."; exit 1; }
+          make test-mutation ARGS="--no-progress $SMOKE_PATH"
+          jq -e '.stats.killedCount > 0' artifacts/mutation/summary.json \
+            || { echo "::error::The smoke run killed no mutant."; exit 1; }
+
+      - name: Run Infection
+        # A pull request that only changed tooling has nothing more to mutate.
+        if: env.EVENT != 'pull_request' || env.PATHS != ''
+        # PATHS is word-split on purpose: one argument per path.
+        run: |
+          set -o pipefail
+          make test-mutation ARGS="--no-progress --logger-github=true ${PATHS}" | tee "$RUNNER_TEMP/infection.out"
+          # With a path filter that no test executes, Infection exits 0 without
+          # a report: say so, and fail on any other missing report.
+          if [ ! -s artifacts/mutation/summary.json ]; then
+            if grep -q 'No source code from the diff was executed' "$RUNNER_TEMP/infection.out"; then
+              echo "::notice::No test executes the selected code: nothing was mutated."
+              echo "No test executes the selected code: nothing was mutated." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error::Infection wrote no summary."
+              exit 1
+            fi
+          fi
+
+      - name: Job summary
+        if: ${{ !cancelled() }}
+        run: |
+          f=artifacts/mutation/summary.json
+          {
+            echo "## Mutation testing"
+            echo
+            echo "Paths: ${PATHS:-whole configured scope}. Smoke check: ${SMOKE}."
+            echo
+            if [ -f "$f" ]; then
+              jq -r '.stats | [
+                "| Metric | Value |",
+                "| --- | --- |",
+                "| Mutants | \(.totalMutantsCount) |",
+                "| Killed | \(.killedCount) |",
+                "| Escaped | \(.escapedCount) |",
+                "| Not covered | \(.notCoveredCount) |",
+                "| Timed out (counted as escaped) | \(.timeOutCount) |",
+                "| Errors | \(.errorCount) |",
+                "| MSI | \(.msi)% |",
+                "| Covered-code MSI | \(.coveredCodeMsi)% |",
+                "| Mutation code coverage | \(.mutationCodeCoverage)% |"
+              ] | .[]' "$f"
+            else
+              echo "No mutation report: see the steps above."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: infection-report
+          path: |
+            artifacts/mutation/*.html
+            artifacts/mutation/*.json
+            artifacts/mutation/*.log
+            artifacts/mutation/*.md
+          if-no-files-found: ignore
+          retention-days: 30
