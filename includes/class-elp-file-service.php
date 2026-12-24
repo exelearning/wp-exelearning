@@ -21,6 +21,42 @@ if ( ! defined( 'WPINC' ) ) {
 class ExeLearning_Elp_File_Service {
 
 	/**
+	 * How content.xml has to start: as plain UTF-8, with no declarations inside
+	 * its DOCTYPE, so that the sum in parse_xml() counts all its markup.
+	 *
+	 * @var string
+	 */
+	const XML_START = '~^(?:\xEF\xBB\xBF)?+'
+		. '(?:<\?xml\s+version\s*=\s*["\']1\.\d["\'](?:\s+encoding\s*=\s*["\']UTF-?8["\'])?+(?:\s+standalone\s*=\s*["\'](?:yes|no)["\'])?+\s*+\?>)?+'
+		. '(?:\s++|<!--(?>.*?-->)|<!DOCTYPE(?:[^\[>"\']|"[^"]*+"|\'[^\']*+\')*+>)*+'
+		. '<[a-z_]~is';
+
+	/**
+	 * A tag with more than 100 attributes, or a prefix with an address of 1,000
+	 * characters or more. Real courses have up to 11 and 28. White space is
+	 * written out because "\s" depends on the locale.
+	 *
+	 * @var string
+	 */
+	const XML_SLOW_MARKUP = '~<[^ \t\r\n<>"\'=]++(?:[ \t\r\n]++[^ \t\r\n<>"\'=]++[ \t\r\n]*+=[ \t\r\n]*+(?:"[^"]*+"|\'[^\']*+\')){101}'
+		. '|xmlns:[^<>"\':=]++=[ \t\r\n]*+(?:"[^"]{1000}|\'[^\']{1000})~';
+
+	/**
+	 * The start of an element or an attribute whose name has a prefix. Real
+	 * courses have up to 20.
+	 *
+	 * @var string
+	 */
+	const XML_PREFIXED_NAME = '~<[^ \t\r\n<>"\'=:/]++:|[ \t\r\n][^ \t\r\n<>"\'=:/]++:[^ \t\r\n<>"\'=:]++[ \t\r\n]*+=~';
+
+	/**
+	 * Most that the sum in parse_xml() may be. The largest real course has 498,786.
+	 *
+	 * @var int
+	 */
+	const MAX_XML_SUM = 1000000;
+
+	/**
 	 * ELP file version (always 3, v2 is not supported).
 	 *
 	 * @var int
@@ -93,7 +129,8 @@ class ExeLearning_Elp_File_Service {
 
 		$this->version = 3;
 
-		$xml_content = $zip->getFromName( 'content.xml' );
+		// Over this size it is always over the limit in parse_xml().
+		$xml_content = $zip->statName( 'content.xml' )['size'] > 60 * self::MAX_XML_SUM ? '' : $zip->getFromName( 'content.xml' );
 		$zip->close();
 
 		if ( false === $xml_content ) {
@@ -110,14 +147,37 @@ class ExeLearning_Elp_File_Service {
 	 * @return true|WP_Error True on success, WP_Error on failure.
 	 */
 	private function parse_xml( string $xml_content ) {
-		libxml_use_internal_errors( true );
-		$xml = simplexml_load_string( $xml_content );
+		// PHP's memory limit does not count the parsed tree, which grows with the
+		// markup and the text. Prefixes take time instead, to declare and to use.
+		$sum = strlen( $xml_content ) / 60 + substr_count( $xml_content, '<' ) + substr_count( $xml_content, '=' )
+			+ substr_count( $xml_content, '&' ) + 500 * substr_count( $xml_content, 'xmlns:' )
+			+ 10 * preg_match_all( self::XML_PREFIXED_NAME, $xml_content );
+		// A comment also adds a thousandth of its length for each double hyphen inside it.
+		$start = strpos( $xml_content, '<!--' );
+		while ( false !== $start && $sum <= self::MAX_XML_SUM ) {
+			$end  = strpos( $xml_content, '-->', $start + 4 );
+			$end  = false === $end ? strlen( $xml_content ) : $end;
+			$sum += ( $end - $start ) * substr_count( $xml_content, '--', $start, $end - $start ) / 1000;
+			// That end can be part of the next start, as in "<!--->".
+			$start = strpos( $xml_content, '<!--', $end - 3 );
+		}
+		if (
+			$sum > self::MAX_XML_SUM
+			|| 1 !== preg_match( self::XML_START, $xml_content )
+			|| 0 !== preg_match( self::XML_SLOW_MARKUP, $xml_content )
+		) {
+			return new WP_Error( 'elp_xml_error', __( 'The file is not a valid eXeLearning file (.elpx).', 'exelearning' ) );
+		}
+
+		// Only the last error is read, so PHP does not need to store them all.
+		$previous = libxml_use_internal_errors( false );
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- The options do not cover the errors of xml:id.
+		$xml = @simplexml_load_string( $xml_content, 'SimpleXMLElement', LIBXML_NOERROR | LIBXML_NOWARNING );
+		libxml_use_internal_errors( $previous );
 
 		if ( false === $xml ) {
-			$errors = libxml_get_errors();
-			libxml_clear_errors();
-			$message = ! empty( $errors ) ? $errors[0]->message : 'Unknown error';
-			return new WP_Error( 'elp_xml_error', 'XML Parsing error: ' . $message );
+			$error = libxml_get_last_error();
+			return new WP_Error( 'elp_xml_error', 'XML Parsing error: ' . ( $error ? $error->message : 'Unknown error' ) );
 		}
 
 		$this->extract_v3_metadata( $xml );

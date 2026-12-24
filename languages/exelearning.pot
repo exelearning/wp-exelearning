@@ -414,6 +414,7 @@ msgid "This file was created with an older version of eXeLearning and is not com
 msgstr ""
 
 #: includes/class-elp-file-service.php
+#: includes/class-elp-file-service.php
 msgid "The file is not a valid eXeLearning file (.elpx)."
 msgstr ""
 

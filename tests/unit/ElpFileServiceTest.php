@@ -238,7 +238,7 @@ class ElpFileServiceTest extends WP_UnitTestCase {
 	public function test_validate_elp_file_read_failed() {
 		// Mock ZipArchive to return false on getFromName.
 		$zip_mock = $this->getMockBuilder( 'ZipArchive' )
-			->onlyMethods( array( 'open', 'locateName', 'getFromName', 'close' ) )
+			->onlyMethods( array( 'open', 'locateName', 'statName', 'getFromName', 'close' ) )
 			->getMock();
 
 		$zip_mock->expects( $this->once() )
@@ -249,6 +249,8 @@ class ElpFileServiceTest extends WP_UnitTestCase {
 			->method( 'locateName' )
 			->with( 'content.xml' )
 			->willReturn( 0 ); // Found.
+
+		$zip_mock->method( 'statName' )->willReturn( array( 'size' => 1 ) );
 
 		$zip_mock->expects( $this->once() )
 			->method( 'getFromName' )
