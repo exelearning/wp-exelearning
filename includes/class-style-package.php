@@ -337,29 +337,13 @@ class ExeLearning_Style_Package {
 	}
 
 	/**
-	 * Flag entries that must never be extracted: absolute paths, traversal,
-	 * stream schemes, backslashes, empty names.
+	 * Flag entries that must never be extracted, with the same rule as courses.
 	 *
 	 * @param string $name Raw archive entry name.
 	 * @return bool
 	 */
 	public static function is_unsafe_entry( $name ) {
-		if ( '' === $name ) {
-			return true;
-		}
-		if ( false !== strpos( $name, '\\' ) ) {
-			return true;
-		}
-		if ( 0 === strpos( $name, '/' ) ) {
-			return true;
-		}
-		if ( preg_match( '#^[a-zA-Z]+://#', $name ) ) {
-			return true;
-		}
-		if ( preg_match( '#(^|/)\.\.(/|$)#', $name ) ) {
-			return true;
-		}
-		return false;
+		return ExeLearning_Elp_File_Service::is_unsafe_zip_entry( $name );
 	}
 
 	/**

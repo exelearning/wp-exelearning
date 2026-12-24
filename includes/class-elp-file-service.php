@@ -329,7 +329,7 @@ class ExeLearning_Elp_File_Service {
 			}
 			$name = (string) $stat['name'];
 			if ( self::is_unsafe_zip_entry( $name ) ) {
-				return new WP_Error( 'elp_unsafe_entry', 'Refused unsafe archive entry during extraction.' );
+				return new WP_Error( 'elp_unsafe_entry', __( 'Refused unsafe archive entry during extraction.', 'exelearning' ) );
 			}
 			if ( self::is_forbidden_archive_entry( $name ) ) {
 				return new WP_Error(
@@ -337,8 +337,9 @@ class ExeLearning_Elp_File_Service {
 					'ELP archive contains a forbidden server-executable or server-configuration file.'
 				);
 			}
-			$total_bytes += isset( $stat['size'] ) ? (int) $stat['size'] : 0;
-			if ( $total_bytes > $max_bytes ) {
+			// A crafted entry can declare a negative size, which would offset the others.
+			$total_bytes += (int) $stat['size'];
+			if ( $stat['size'] < 0 || $total_bytes > $max_bytes ) {
 				return new WP_Error( 'elp_too_large', 'ELP archive is too large to extract.' );
 			}
 		}
@@ -404,7 +405,7 @@ class ExeLearning_Elp_File_Service {
 	 * Flag archive entries that must never be extracted.
 	 *
 	 * Rejects empty names, backslashes, absolute paths, stream wrappers
-	 * (e.g. phar://), and any parent-directory traversal.
+	 * (e.g. phar://), any parent-directory traversal, and more than 20 folders.
 	 *
 	 * @param string $name Raw archive entry name.
 	 * @return bool True if the entry is unsafe and must be skipped.
@@ -425,7 +426,8 @@ class ExeLearning_Elp_File_Service {
 		if ( preg_match( '#(^|/)\.\.(/|$)#', $name ) ) {
 			return true;
 		}
-		return false;
+		// The limit on files does not count the folders each one needs. Real courses nest up to 6.
+		return substr_count( $name, '/' ) > 20;
 	}
 
 	/**

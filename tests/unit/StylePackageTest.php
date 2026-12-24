@@ -442,6 +442,8 @@ class StylePackageTest extends WP_UnitTestCase {
 			'parent at end'   => array( 'a/..', true ),
 			'normal file'     => array( 'style.css', false ),
 			'nested file'     => array( 'icons/a.svg', false ),
+			'20 folders'      => array( str_repeat( 'a/', 20 ) . 'a.svg', false ),
+			'21 folders'      => array( str_repeat( 'a/', 21 ) . 'a.svg', true ),
 		);
 	}
 
