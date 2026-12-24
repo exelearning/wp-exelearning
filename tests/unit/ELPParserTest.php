@@ -471,6 +471,23 @@ class ElpFileServiceParserTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The properties used have up to 572 bytes in real courses: one of more than 10 KB is left out.
+	 */
+	public function test_long_properties_are_left_out() {
+		$property = '<odeProperty><key>%s</key><value>%s</value></odeProperty>';
+		// 10 KB with "pp_title", and one byte more with "pp_author".
+		$text   = str_repeat( 'a', 10 * KB_IN_BYTES - 61 );
+		$title  = sprintf( $property, 'pp_title', $text );
+		$author = sprintf( $property, 'pp_author', $text );
+		$this->parse_content_xml( "<ode><odeProperties>$title$author</odeProperties></ode>" );
+
+		$service = $this->parse_file( self::$fixtures_path . '/content-xml.elpx' );
+
+		$this->assertSame( $text, $service->get_title() );
+		$this->assertSame( '', $service->get_author() );
+	}
+
+	/**
 	 * Well-formed documents, and whether each one is parsed.
 	 *
 	 * @return array[]

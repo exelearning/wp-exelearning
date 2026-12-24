@@ -196,35 +196,27 @@ class ExeLearning_Elp_File_Service {
 			return;
 		}
 
+		$fields = array(
+			'pp_title'                => 'title',
+			'pp_description'          => 'description',
+			'pp_author'               => 'author',
+			'license'                 => 'license',
+			'lom_general_language'    => 'language',
+			'pp_learningResourceType' => 'learning_resource_type',
+		);
 		// phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- XML property name from ELP format.
 		foreach ( $xml->odeProperties->odeProperty as $property ) {
-			$key = (string) $property->key;
-			// Strip any markup: these values come from an untrusted uploaded
-			// .elpx and are later surfaced in admin JS (media modal) and post
-			// meta. Sanitizing at parse time keeps every downstream consumer safe.
-			$value = sanitize_text_field( (string) $property->value );
-
-			switch ( $key ) {
-				case 'pp_title':
-					$this->metadata['title'] = $value;
-					break;
-				case 'pp_description':
-					$this->metadata['description'] = $value;
-					break;
-				case 'pp_author':
-					$this->metadata['author'] = $value;
-					break;
-				case 'license':
-					$this->metadata['license'] = $value;
-					break;
-				case 'lom_general_language':
-					$this->metadata['language'] = $value;
-					break;
-				case 'pp_learningResourceType':
-					$this->metadata['learning_resource_type'] = $value;
-					break;
+			// Those used have up to 572 bytes in real courses. A long text takes much longer to read and clean.
+			$key = strlen( $property->asXML() ) > 10 * KB_IN_BYTES ? '' : (string) $property->key;
+			if ( isset( $fields[ $key ] ) ) {
+				$this->metadata[ $fields[ $key ] ] = (string) $property->value;
 			}
 		}
+
+		// Strip any markup: these values come from an untrusted uploaded
+		// .elpx and are later surfaced in admin JS (media modal) and post
+		// meta. Sanitizing at parse time keeps every downstream consumer safe.
+		$this->metadata = array_map( 'sanitize_text_field', $this->metadata );
 	}
 
 	/**
