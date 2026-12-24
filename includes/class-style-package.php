@@ -86,8 +86,9 @@ class ExeLearning_Style_Package {
 			return $verify;
 		}
 
-		// A config.xml takes a few KB. Cut off after 1 MB, a longer one no longer parses.
-		$config_xml = $zip->getFromName( $scan['config_path'], MB_IN_BYTES );
+		// A config.xml takes a few KB. One over 1 MB is not read, so it is refused as invalid.
+		$config_size = $zip->statName( $scan['config_path'] )['size'];
+		$config_xml  = $config_size > MB_IN_BYTES ? '' : $zip->getFromName( $scan['config_path'] );
 		$zip->close();
 		if ( false === $config_xml ) {
 			return new WP_Error( 'zip_config_unreadable', __( 'config.xml could not be read from the archive.', 'exelearning' ) );

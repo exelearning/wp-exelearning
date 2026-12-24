@@ -118,15 +118,20 @@ class StylePackageTest extends WP_UnitTestCase {
 		$this->assertSame( 'zip_too_large', $result->get_error_code() );
 	}
 
-	/** Parsing XML takes many times its size in memory, so only the first MB is read. */
-	public function test_validate_refuses_a_huge_config_xml() {
-		$config   = str_replace( '</theme>', str_repeat( ' ', MB_IN_BYTES ) . '</theme>', $this->sample_config_xml( 'acme' ) );
-		$zip_path = $this->make_zip( array( 'config.xml' => $config ) );
+	/** Parsing XML takes many times its size in memory, so a config.xml may weigh up to 1 MB. */
+	public function test_validate_limits_the_size_of_config_xml() {
+		$config   = str_pad( $this->sample_config_xml( 'acme' ), MB_IN_BYTES );
+		$fits     = $this->make_zip( array( 'config.xml' => $config ) );
+		$too_long = $this->make_zip( array( 'config.xml' => $config . ' ' ) );
 
-		$result = ExeLearning_Style_Package::validate( $zip_path, MB_IN_BYTES );
+		$accepted = ExeLearning_Style_Package::validate( $fits, MB_IN_BYTES );
+		$refused  = ExeLearning_Style_Package::validate( $too_long, MB_IN_BYTES );
 
-		wp_delete_file( $zip_path );
-		$this->assertInstanceOf( 'WP_Error', $result );
+		wp_delete_file( $fits );
+		wp_delete_file( $too_long );
+		$this->assertIsArray( $accepted );
+		$this->assertInstanceOf( 'WP_Error', $refused );
+		$this->assertSame( 'style_bad_xml', $refused->get_error_code() );
 	}
 
 	public function test_validate_not_a_zip() {
