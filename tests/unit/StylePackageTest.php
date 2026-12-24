@@ -69,6 +69,61 @@ class StylePackageTest extends WP_UnitTestCase {
 		wp_delete_file( $zip_path );
 	}
 
+	/**
+	 * A small ZIP can unpack to far more than its own size, so what it unpacks
+	 * to has its own limit: five times the allowed ZIP size.
+	 */
+	public function test_validate_limits_the_unpacked_size() {
+		$max      = 2000;
+		$config   = $this->sample_config_xml( 'acme' );
+		$room     = 5 * $max - strlen( $config );
+		$fits     = $this->make_zip( array( 'config.xml' => $config, 'style.css' => str_repeat( ' ', $room ) ) );
+		$too_much = $this->make_zip( array( 'config.xml' => $config, 'style.css' => str_repeat( ' ', $room + 1 ) ) );
+
+		$accepted = ExeLearning_Style_Package::validate( $fits, $max );
+		$refused  = ExeLearning_Style_Package::validate( $too_much, $max );
+
+		wp_delete_file( $fits );
+		wp_delete_file( $too_much );
+		$this->assertIsArray( $accepted );
+		$this->assertInstanceOf( 'WP_Error', $refused );
+		$this->assertSame( 'zip_too_large', $refused->get_error_code() );
+	}
+
+	/**
+	 * A crafted entry can declare a negative size. It must not make room for the others.
+	 */
+	public function test_validate_refuses_a_negative_size() {
+		$zip_path = wp_tempnam( 'negative.zip' );
+		file_put_contents(
+			$zip_path,
+			$this->zip64(
+				array(
+					'config.xml' => array( $this->sample_config_xml( 'acme' ), null ),
+					'readme.txt' => array( 'x', -100000 ),
+					'style.css'  => array( str_repeat( ' ', 20000 ), null ),
+				)
+			)
+		);
+
+		$result = ExeLearning_Style_Package::validate( $zip_path, 2000 );
+
+		wp_delete_file( $zip_path );
+		$this->assertInstanceOf( 'WP_Error', $result );
+		$this->assertSame( 'zip_too_large', $result->get_error_code() );
+	}
+
+	/** Parsing XML takes many times its size in memory, so only the first MB is read. */
+	public function test_validate_refuses_a_huge_config_xml() {
+		$config   = str_replace( '</theme>', str_repeat( ' ', MB_IN_BYTES ) . '</theme>', $this->sample_config_xml( 'acme' ) );
+		$zip_path = $this->make_zip( array( 'config.xml' => $config ) );
+
+		$result = ExeLearning_Style_Package::validate( $zip_path, MB_IN_BYTES );
+
+		wp_delete_file( $zip_path );
+		$this->assertInstanceOf( 'WP_Error', $result );
+	}
+
 	public function test_validate_not_a_zip() {
 		$path = wp_tempnam( 'notzip.zip' );
 		file_put_contents( $path, 'this is not a zip archive' );
@@ -394,6 +449,8 @@ class StylePackageTest extends WP_UnitTestCase {
 			'upper case'   => array( 'img/Logo.PNG', true ),
 			'php'          => array( 'evil.php', false ),
 			'php upper'    => array( 'x/SHELL.PHP', false ),
+			'php inside'   => array( 'x/shell.php.css', false ),
+			'two dots'     => array( 'css/theme.min.css', true ),
 			'htaccess'     => array( 'x/.htaccess', false ),
 			'no extension' => array( 'Makefile', false ),
 			'directory'    => array( 'assets/', false ),
@@ -486,6 +543,26 @@ class StylePackageTest extends WP_UnitTestCase {
 		}
 		$zip->close();
 		return $path;
+	}
+
+	/**
+	 * Build a ZIP that declares sizes ZipArchive would never write.
+	 *
+	 * @param array<string,array{0:string,1:?int}> $files Contents and declared size by name; null declares the real one.
+	 * @return string ZIP bytes, with the sizes in ZIP64 fields.
+	 */
+	private function zip64( array $files ) {
+		$body  = '';
+		$index = '';
+		foreach ( $files as $name => list( $contents, $size ) ) {
+			$packed = gzdeflate( $contents );
+			$extra  = pack( 'vvPP', 1, 16, $size ?? strlen( $contents ), strlen( $packed ) );
+			$header = pack( 'vvvvvVVVvv', 45, 0, 8, 0, 33, crc32( $contents ), 0xFFFFFFFF, 0xFFFFFFFF, strlen( $name ), strlen( $extra ) );
+			$index .= "PK\x01\x02" . pack( 'v', 45 ) . $header . pack( 'vvvVV', 0, 0, 0, 0, strlen( $body ) ) . $name . $extra;
+			$body  .= "PK\x03\x04" . $header . $name . $extra . $packed;
+		}
+		$count = count( $files );
+		return $body . $index . "PK\x05\x06" . pack( 'vvvvVVv', 0, 0, $count, $count, strlen( $index ), strlen( $body ), 0 );
 	}
 
 	/**

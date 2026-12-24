@@ -49,6 +49,13 @@ class ExeLearning_Style_Package {
 	);
 
 	/**
+	 * A style may unpack to this many times the allowed ZIP size.
+	 *
+	 * @var int
+	 */
+	const MAX_UNPACKED_RATIO = 5;
+
+	/**
 	 * Validate an uploaded style ZIP without extracting anywhere.
 	 *
 	 * @param string $zip_path Absolute path to the ZIP.
@@ -73,13 +80,14 @@ class ExeLearning_Style_Package {
 			return $scan;
 		}
 
-		$verify = self::verify_entries( $scan['entries'], $scan['prefix'] );
+		$verify = self::verify_entries( $scan['entries'], $scan['prefix'], self::MAX_UNPACKED_RATIO * $max_size );
 		if ( is_wp_error( $verify ) ) {
 			$zip->close();
 			return $verify;
 		}
 
-		$config_xml = $zip->getFromName( $scan['config_path'] );
+		// A config.xml takes a few KB. Cut off after 1 MB, a longer one no longer parses.
+		$config_xml = $zip->getFromName( $scan['config_path'], MB_IN_BYTES );
 		$zip->close();
 		if ( false === $config_xml ) {
 			return new WP_Error( 'zip_config_unreadable', __( 'config.xml could not be read from the archive.', 'exelearning' ) );
@@ -184,13 +192,29 @@ class ExeLearning_Style_Package {
 
 	/**
 	 * Ensure every archive entry lives under the package prefix and has an
-	 * allow-listed extension, so a malicious archive cannot escape the package.
+	 * allow-listed extension, so a malicious archive cannot escape the package,
+	 * and that together they stay within the size limit.
 	 *
-	 * @param array<int,array{name:string,size:int}> $entries Collected entries.
-	 * @param string                                 $prefix  Shared prefix ('' for root).
+	 * @param array<int,array{name:string,size:int}> $entries      Collected entries.
+	 * @param string                                 $prefix       Shared prefix ('' for root).
+	 * @param int                                    $max_unpacked Maximum total size once unpacked, in bytes.
 	 * @return true|WP_Error
 	 */
-	private static function verify_entries( array $entries, $prefix ) {
+	private static function verify_entries( array $entries, $prefix, $max_unpacked ) {
+		// Extraction writes at most the size each entry declares. A crafted entry can
+		// declare a negative one, which would offset the others.
+		$sizes = array_column( $entries, 'size' );
+		if ( min( $sizes ) < 0 || array_sum( $sizes ) > $max_unpacked ) {
+			return new WP_Error(
+				'zip_too_large',
+				sprintf(
+					/* translators: %s: human-readable maximum size. */
+					__( 'Uploaded style exceeds the maximum allowed size of %s.', 'exelearning' ),
+					size_format( $max_unpacked )
+				)
+			);
+		}
+
 		foreach ( $entries as $entry ) {
 			if ( '' !== $prefix && 0 !== strpos( $entry['name'], $prefix ) ) {
 				return new WP_Error(
@@ -338,7 +362,8 @@ class ExeLearning_Style_Package {
 	}
 
 	/**
-	 * Whether a file inside the archive has an allow-listed extension.
+	 * Whether a file inside the archive has an allow-listed extension and a name
+	 * no server would run: styles are public, and some servers run "shell.php.css".
 	 *
 	 * Directory entries (trailing slash) are always allowed.
 	 *
@@ -354,7 +379,8 @@ class ExeLearning_Style_Package {
 			// Disallow extensionless files; style packages only need typed assets.
 			return false;
 		}
-		return in_array( $ext, self::ALLOWED_EXTENSIONS, true );
+		return in_array( $ext, self::ALLOWED_EXTENSIONS, true )
+			&& ! ExeLearning_Elp_File_Service::is_forbidden_archive_entry( $name );
 	}
 
 	/**
