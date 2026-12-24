@@ -63,10 +63,15 @@ class StylePackageTest extends WP_UnitTestCase {
 				'style.css'  => 'body{}',
 			)
 		);
-		$result = ExeLearning_Style_Package::validate( $zip_path, 1 ); // 1-byte cap.
-		$this->assertInstanceOf( 'WP_Error', $result );
-		$this->assertSame( 'zip_too_large', $result->get_error_code() );
+		// One byte apart, so that only the limit on the ZIP itself can refuse it.
+		$size     = filesize( $zip_path );
+		$accepted = ExeLearning_Style_Package::validate( $zip_path, $size );
+		$refused  = ExeLearning_Style_Package::validate( $zip_path, $size - 1 );
+
 		wp_delete_file( $zip_path );
+		$this->assertIsArray( $accepted );
+		$this->assertInstanceOf( 'WP_Error', $refused );
+		$this->assertSame( 'zip_too_large', $refused->get_error_code() );
 	}
 
 	/**
