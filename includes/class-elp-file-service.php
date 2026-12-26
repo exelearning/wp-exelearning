@@ -450,8 +450,16 @@ class ExeLearning_Elp_File_Service {
 		// Normalize separators and reduce to the basename for comparison.
 		$normalized = str_replace( '\\', '/', (string) $name );
 		$basename   = (string) substr( strrchr( '/' . $normalized, '/' ), 1 );
-		// On Windows "shell.php::$DATA" is the file shell.php: compare what goes before the colon.
-		$lower = strtolower( explode( ':', $basename )[0] );
+		// On Windows "shell.php::$DATA" is the file shell.php; elsewhere "x:shell.php" ends in .php. Check each part.
+		if ( false !== strpos( $basename, ':' ) ) {
+			foreach ( explode( ':', $basename ) as $part ) {
+				if ( self::is_forbidden_archive_entry( $part ) ) {
+					return true;
+				}
+			}
+			return false;
+		}
+		$lower = strtolower( $basename );
 		// Strip trailing dots/whitespace that some servers ignore.
 		$stripped = rtrim( $lower, " \t\n\r\0\x0B." );
 
@@ -482,6 +490,8 @@ class ExeLearning_Elp_File_Service {
 			'phpt',
 			'phar',
 			'shtml',
+			'shtm',
+			'stm',
 		);
 		foreach ( explode( '.', $stripped ) as $part ) {
 			if ( in_array( trim( $part ), $php_family, true ) ) {
@@ -492,7 +502,7 @@ class ExeLearning_Elp_File_Service {
 		// Other server-executable extensions are matched as the final extension only.
 		$final_extensions = array_merge(
 			$php_family,
-			array( 'cgi', 'fcgi', 'pl', 'py', 'asp', 'aspx', 'ashx', 'asmx', 'jsp', 'jspx', 'shtm', 'stm' )
+			array( 'cgi', 'fcgi', 'pl', 'py', 'asp', 'aspx', 'ashx', 'asmx', 'jsp', 'jspx' )
 		);
 
 		$dot = strrpos( $stripped, '.' );
