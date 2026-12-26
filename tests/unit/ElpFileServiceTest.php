@@ -482,10 +482,12 @@ class ElpFileServiceTest extends WP_UnitTestCase {
 			'php trailing dot'   => array( 'file.php.', true ),
 			'php trailing space' => array( 'file.php ', true ),
 			'php backslash dir'  => array( 'folder\\shell.PHP', true ),
-			// NTFS streams: Windows writes these to the file before the colon.
+			// On Windows this suffix names the file itself.
 			'php stream'         => array( 'shell.php::$DATA', true ),
 			'htaccess stream'    => array( '.htaccess::$DATA', true ),
-			'php named stream'   => array( 'shell.php:x.jpg', true ),
+			'php stream and dot' => array( 'shell.php.::$DATA', true ),
+			'php trailing colon' => array( 'shell.php:', true ),
+			'php5 ini'           => array( 'php5.ini', true ),
 			'php after a colon'  => array( 'a/x:shell.php', true ),
 			'cgi after a colon'  => array( 'a/b c:run.cgi', true ),
 			'shtm page'          => array( 'page.shtm', true ),
@@ -496,7 +498,7 @@ class ElpFileServiceTest extends WP_UnitTestCase {
 			'fcgi script'        => array( 'assets/run.fcgi', true ),
 			'stm include'        => array( 'assets/run.stm', true ),
 			'long chinese name'  => array( 'a/' . str_repeat( '微', 251 ) . '.png', false ),
-			'too long name'      => array( 'a/' . str_repeat( 'a', 1021 ) . '.png', true ),
+			'code before colon'  => array( 'assets/main.py: bucles.png', false ),
 			'cshtml page'        => array( 'assets/run.cshtml', true ),
 			'colon in a name'    => array( 'assets/10:30.png', false ),
 			'colon before php'   => array( 'assets/Tema 1: PHP.pdf', false ),

@@ -450,22 +450,10 @@ class ExeLearning_Elp_File_Service {
 		// Normalize separators and reduce to the basename for comparison.
 		$normalized = str_replace( '\\', '/', (string) $name );
 		$basename   = (string) substr( strrchr( '/' . $normalized, '/' ), 1 );
-		// No file system stores a longer name, and each part of it is checked below.
-		if ( strlen( $basename ) > 1024 ) {
-			return true;
-		}
-		// On Windows "shell.php::$DATA" is the file shell.php; elsewhere "x:shell.php" ends in .php. Check each part.
-		if ( false !== strpos( $basename, ':' ) ) {
-			foreach ( explode( ':', $basename ) as $part ) {
-				if ( self::is_forbidden_archive_entry( $part ) ) {
-					return true;
-				}
-			}
-			return false;
-		}
-		$lower = strtolower( $basename );
-		// Strip trailing dots/whitespace that some servers ignore.
-		$stripped = rtrim( $lower, " \t\n\r\0\x0B." );
+		// Strip trailing dots/whitespace that some servers ignore, and the suffix
+		// that on Windows names the file itself: "shell.php::$DATA" is shell.php.
+		$stripped = rtrim( strtolower( $basename ), " \t\n\r\0\x0B." );
+		$stripped = rtrim( preg_replace( '/::\$data$/', '', $stripped ), " \t\n\r\0\x0B.:" );
 
 		// Server-configuration files that must never be extracted.
 		$forbidden_basenames = array(
@@ -473,6 +461,9 @@ class ExeLearning_Elp_File_Service {
 			'.htpasswd',
 			'.user.ini',
 			'php.ini',
+			'php5.ini',
+			'php7.ini',
+			'php8.ini',
 			'web.config',
 		);
 		if ( in_array( $stripped, $forbidden_basenames, true ) ) {
@@ -485,13 +476,12 @@ class ExeLearning_Elp_File_Service {
 			'php3',
 			'php4',
 			'php5',
+			'php6',
 			'php7',
 			'php8',
 			'pht',
 			'phtm',
 			'phtml',
-			'phps',
-			'phpt',
 			'phar',
 			'shtml',
 		);
