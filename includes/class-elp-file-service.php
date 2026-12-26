@@ -450,7 +450,8 @@ class ExeLearning_Elp_File_Service {
 		// Normalize separators and reduce to the basename for comparison.
 		$normalized = str_replace( '\\', '/', (string) $name );
 		$basename   = (string) substr( strrchr( '/' . $normalized, '/' ), 1 );
-		$lower      = strtolower( $basename );
+		// On Windows "shell.php::$DATA" is the file shell.php: compare what goes before the colon.
+		$lower = strtolower( explode( ':', $basename )[0] );
 		// Strip trailing dots/whitespace that some servers ignore.
 		$stripped = rtrim( $lower, " \t\n\r\0\x0B." );
 
@@ -474,7 +475,11 @@ class ExeLearning_Elp_File_Service {
 			'php5',
 			'php7',
 			'php8',
+			'pht',
+			'phtm',
 			'phtml',
+			'phps',
+			'phpt',
 			'phar',
 			'shtml',
 		);
@@ -487,7 +492,7 @@ class ExeLearning_Elp_File_Service {
 		// Other server-executable extensions are matched as the final extension only.
 		$final_extensions = array_merge(
 			$php_family,
-			array( 'cgi', 'pl', 'py', 'asp', 'aspx', 'jsp', 'jspx' )
+			array( 'cgi', 'fcgi', 'pl', 'py', 'asp', 'aspx', 'ashx', 'asmx', 'jsp', 'jspx', 'shtm', 'stm' )
 		);
 
 		$dot = strrpos( $stripped, '.' );

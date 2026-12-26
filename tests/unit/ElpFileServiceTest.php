@@ -482,6 +482,16 @@ class ElpFileServiceTest extends WP_UnitTestCase {
 			'php trailing dot'   => array( 'file.php.', true ),
 			'php trailing space' => array( 'file.php ', true ),
 			'php backslash dir'  => array( 'folder\\shell.PHP', true ),
+			// NTFS streams: Windows writes these to the file before the colon.
+			'php stream'         => array( 'shell.php::$DATA', true ),
+			'htaccess stream'    => array( '.htaccess::$DATA', true ),
+			'php named stream'   => array( 'shell.php:x.jpg', true ),
+			'pht script'         => array( 'assets/shell.pht', true ),
+			'ashx handler'       => array( 'assets/run.ashx', true ),
+			'asmx service'       => array( 'assets/run.asmx', true ),
+			'fcgi script'        => array( 'assets/run.fcgi', true ),
+			'stm include'        => array( 'assets/run.stm', true ),
+			'colon in a name'    => array( 'assets/10:30.png', false ),
 			// Safe eXeLearning-like assets.
 			'content xml'        => array( 'content.xml', false ),
 			'index html'         => array( 'index.html', false ),
