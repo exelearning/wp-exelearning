@@ -396,8 +396,8 @@ class ExeLearning_Elp_File_Service {
 	/**
 	 * Flag archive entries that must never be extracted.
 	 *
-	 * Rejects empty names, backslashes, absolute paths, stream wrappers
-	 * (e.g. phar://), any parent-directory traversal, and more than 20 folders.
+	 * Rejects empty names, backslashes, absolute paths, Windows drives, NUL
+	 * bytes, stream wrappers (e.g. phar://), any parent-directory traversal, and more than 20 folders.
 	 *
 	 * @param string $name Raw archive entry name.
 	 * @return bool True if the entry is unsafe and must be skipped.
@@ -410,6 +410,10 @@ class ExeLearning_Elp_File_Service {
 			return true;
 		}
 		if ( 0 === strpos( $name, '/' ) ) {
+			return true;
+		}
+		// A Windows drive, and a NUL byte, where some systems cut the name.
+		if ( preg_match( '#^[a-zA-Z]:|\x00#', $name ) ) {
 			return true;
 		}
 		if ( preg_match( '#^[a-zA-Z]+://#', $name ) ) {

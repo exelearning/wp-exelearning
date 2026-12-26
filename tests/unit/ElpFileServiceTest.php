@@ -319,6 +319,21 @@ class ElpFileServiceTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test the entry filters agree with the names of the shared corpus.
+	 *
+	 * The table is corpus/entry-names.json of https://github.com/ateeducacion/elpx-test-corpus, v0.6.0.
+	 */
+	public function test_entry_filters_agree_with_the_corpus() {
+		$names = json_decode( file_get_contents( dirname( __DIR__ ) . '/fixtures/entry-names.json' ), true )['names'];
+		$this->assertNotEmpty( $names );
+		foreach ( $names as $n ) {
+			$refused = ExeLearning_Elp_File_Service::is_unsafe_zip_entry( $n['name'] )
+				|| ExeLearning_Elp_File_Service::is_forbidden_archive_entry( $n['name'] );
+			$this->assertSame( null !== $n['refuse'], $refused, wp_json_encode( $n ) );
+		}
+	}
+
+	/**
 	 * Test extract() rejects a zip-slip (path traversal) archive.
 	 */
 	public function test_extract_rejects_zip_slip() {
