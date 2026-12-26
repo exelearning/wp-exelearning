@@ -494,7 +494,14 @@ class ElpFileServiceTest extends WP_UnitTestCase {
 			'asmx service'       => array( 'assets/run.asmx', true ),
 			'fcgi script'        => array( 'assets/run.fcgi', true ),
 			'stm include'        => array( 'assets/run.stm', true ),
+			'name of 255 bytes'  => array( 'a/' . str_repeat( 'a', 251 ) . '.png', false ),
+			'name of 256 bytes'  => array( 'a/' . str_repeat( 'a', 252 ) . '.png', true ),
+			'cshtml page'        => array( 'assets/run.cshtml', true ),
 			'colon in a name'    => array( 'assets/10:30.png', false ),
+			'colon before php'   => array( 'assets/Tema 1: PHP.pdf', false ),
+			// eXeLearning names each page after its title.
+			'page titled php'    => array( 'html/php.html', false ),
+			'page titled stm'    => array( 'html/stm.html', false ),
 			// Safe eXeLearning-like assets.
 			'content xml'        => array( 'content.xml', false ),
 			'index html'         => array( 'index.html', false ),

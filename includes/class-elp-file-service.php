@@ -450,6 +450,10 @@ class ExeLearning_Elp_File_Service {
 		// Normalize separators and reduce to the basename for comparison.
 		$normalized = str_replace( '\\', '/', (string) $name );
 		$basename   = (string) substr( strrchr( '/' . $normalized, '/' ), 1 );
+		// No common file system can store a longer name.
+		if ( strlen( $basename ) > 255 ) {
+			return true;
+		}
 		// On Windows "shell.php::$DATA" is the file shell.php; elsewhere "x:shell.php" ends in .php. Check each part.
 		if ( false !== strpos( $basename, ':' ) ) {
 			foreach ( explode( ':', $basename ) as $part ) {
@@ -493,7 +497,8 @@ class ExeLearning_Elp_File_Service {
 			'shtm',
 			'stm',
 		);
-		foreach ( explode( '.', $stripped ) as $part ) {
+		// The first part is the name itself: a page titled "PHP" is html/php.html.
+		foreach ( array_slice( explode( '.', $stripped ), 1 ) as $part ) {
 			if ( in_array( trim( $part ), $php_family, true ) ) {
 				return true;
 			}
@@ -502,7 +507,7 @@ class ExeLearning_Elp_File_Service {
 		// Other server-executable extensions are matched as the final extension only.
 		$final_extensions = array_merge(
 			$php_family,
-			array( 'cgi', 'fcgi', 'pl', 'py', 'asp', 'aspx', 'ashx', 'asmx', 'jsp', 'jspx' )
+			array( 'cgi', 'fcgi', 'pl', 'py', 'asp', 'aspx', 'ashx', 'asmx', 'asa', 'cshtml', 'vbhtml', 'svc', 'jsp', 'jspx' )
 		);
 
 		$dot = strrpos( $stripped, '.' );
