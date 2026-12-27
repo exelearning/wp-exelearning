@@ -270,7 +270,7 @@ class ElpFileServiceTest extends WP_UnitTestCase {
 			->method( 'get_zip_instance' )
 			->willReturn( $zip_mock );
 
-		// We need a real zip file for the initial mime_content_type check.
+		// The file has to exist and not be empty.
 		$temp_file = wp_tempnam( 'test.elpx' );
 		$zip       = new ZipArchive();
 		$zip->open( $temp_file, ZipArchive::CREATE | ZipArchive::OVERWRITE );
@@ -321,7 +321,7 @@ class ElpFileServiceTest extends WP_UnitTestCase {
 	/**
 	 * Test the entry filters agree with the names of the shared corpus.
 	 *
-	 * The table is corpus/entry-names.json of https://github.com/ateeducacion/elpx-test-corpus, v0.6.0.
+	 * The table is corpus/entry-names.json of https://github.com/ateeducacion/elpx-test-corpus, v0.6.1.
 	 */
 	public function test_entry_filters_agree_with_the_corpus() {
 		$names = json_decode( file_get_contents( dirname( __DIR__ ) . '/fixtures/entry-names.json' ), true )['names'];
@@ -738,4 +738,34 @@ class ElpFileServiceTest extends WP_UnitTestCase {
 		$this->assertContains( $result->get_error_code(), array( 'elp_open_failed', 'elp_not_zip' ) );
 	}
 
+	/**
+	 * A small package with a Word document inside is accepted, although PHP takes
+	 * the whole ZIP for a Word document or for unknown data.
+	 *
+	 * The package is valid/downloads of https://github.com/ateeducacion/elpx-test-corpus, v0.6.1.
+	 */
+	public function test_validate_accepts_a_package_with_office_documents() {
+		$path = dirname( __DIR__ ) . '/fixtures/downloads.elpx';
+		$this->assertNotSame( 'application/zip', mime_content_type( $path ), 'This file no longer tests anything.' );
+
+		$result = $this->service->validate_elp_file( $path );
+
+		$this->assertIsArray( $result );
+		$this->assertSame( 'valid', $result['status'] );
+	}
+
+	/**
+	 * An empty file is refused and left in its place: ZipArchive opens it as an
+	 * empty ZIP and deletes it when closing.
+	 */
+	public function test_parse_refuses_an_empty_file_and_keeps_it() {
+		$path = wp_tempnam( 'empty.elpx' );
+
+		$result = $this->service->parse( $path );
+
+		clearstatcache();
+		$this->assertFileExists( $path );
+		$this->assertSame( 'elp_not_zip', $result->get_error_code() );
+		wp_delete_file( $path );
+	}
 }

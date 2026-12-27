@@ -97,14 +97,11 @@ class ExeLearning_Elp_File_Service {
 			return new WP_Error( 'elp_not_found', 'File does not exist.' );
 		}
 
-		$mime_type = mime_content_type( $file_path );
-		if ( 'application/zip' !== $mime_type ) {
-			return new WP_Error( 'elp_not_zip', 'The file is not a valid ZIP file.' );
-		}
-
+		// The type PHP guesses is no use here: with an office document inside, the package is one to it.
+		// An empty file opens as an empty ZIP, and closing it deletes the file.
 		$zip = $this->get_zip_instance();
-		if ( true !== $zip->open( $file_path ) ) {
-			return new WP_Error( 'elp_open_failed', 'Unable to open the ZIP file.' );
+		if ( ! filesize( $file_path ) || true !== $zip->open( $file_path ) ) {
+			return new WP_Error( 'elp_not_zip', 'The file is not a valid ZIP file.' );
 		}
 
 		// Validate structure: must contain content.xml.
