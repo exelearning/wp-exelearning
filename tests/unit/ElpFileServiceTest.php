@@ -755,17 +755,22 @@ class ElpFileServiceTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An empty file is refused and left in its place: ZipArchive opens it as an
-	 * empty ZIP and deletes it when closing.
+	 * A file of another type with a ZIP at its end is refused, although ZipArchive opens it.
+	 * So is an empty one, which ZipArchive would delete.
 	 */
-	public function test_parse_refuses_an_empty_file_and_keeps_it() {
-		$path = wp_tempnam( 'empty.elpx' );
+	public function test_parse_refuses_what_does_not_start_as_a_zip() {
+		$zip  = file_get_contents( dirname( __DIR__ ) . '/fixtures/downloads.elpx' );
+		$path = wp_tempnam( 'image.elpx' );
+		foreach ( array( 'GIF89a' . $zip, '' ) as $contents ) {
+			file_put_contents( $path, $contents );
 
-		$result = $this->service->parse( $path );
+			$result = $this->service->parse( $path );
 
-		clearstatcache();
-		$this->assertFileExists( $path );
-		$this->assertSame( 'elp_not_zip', $result->get_error_code() );
+			clearstatcache();
+			$this->assertFileExists( $path );
+			$this->assertInstanceOf( WP_Error::class, $result );
+			$this->assertSame( 'elp_not_zip', $result->get_error_code() );
+		}
 		wp_delete_file( $path );
 	}
 }

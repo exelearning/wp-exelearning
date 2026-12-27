@@ -97,10 +97,11 @@ class ExeLearning_Elp_File_Service {
 			return new WP_Error( 'elp_not_found', 'File does not exist.' );
 		}
 
-		// The type PHP guesses is no use here: with an office document inside, the package is one to it.
-		// An empty file opens as an empty ZIP, and closing it deletes the file.
-		$zip = $this->get_zip_instance();
-		if ( ! filesize( $file_path ) || true !== $zip->open( $file_path ) ) {
+		// How it starts, and not the type PHP guesses: with an office document inside, the package is one to it.
+		// An empty file would open as an empty ZIP, and closing it would delete the file.
+		$start = file_get_contents( $file_path, false, null, 0, 4 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file.
+		$zip   = $this->get_zip_instance();
+		if ( "PK\x03\x04" !== $start || true !== $zip->open( $file_path ) ) {
 			return new WP_Error( 'elp_not_zip', 'The file is not a valid ZIP file.' );
 		}
 
