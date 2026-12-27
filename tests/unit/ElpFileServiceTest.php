@@ -68,7 +68,7 @@ class ElpFileServiceTest extends WP_UnitTestCase {
 		$zip->open( $path, ZipArchive::CREATE | ZipArchive::OVERWRITE );
 
 		$content_xml = '<?xml version="1.0" encoding="UTF-8"?>
-<package>
+<ode>
 	<odeProperties>
 		<odeProperty>
 			<key>pp_title</key>
@@ -83,7 +83,7 @@ class ElpFileServiceTest extends WP_UnitTestCase {
 			<value>Test Author</value>
 		</odeProperty>
 	</odeProperties>
-</package>';
+</ode>';
 
 		$zip->addFromString( 'content.xml', $content_xml );
 		$zip->addFromString( 'index.html', '<html><body>Test v3</body></html>' );
@@ -340,7 +340,7 @@ class ElpFileServiceTest extends WP_UnitTestCase {
 		$zip_path = wp_tempnam( 'slip.elpx' );
 		$zip      = new ZipArchive();
 		$zip->open( $zip_path, ZipArchive::CREATE | ZipArchive::OVERWRITE );
-		$zip->addFromString( 'content.xml', '<package></package>' );
+		$zip->addFromString( 'content.xml', '<ode></ode>' );
 		$zip->addFromString( '../../evil.php', '<?php echo "pwned"; ?>' );
 		$zip->close();
 
@@ -364,7 +364,7 @@ class ElpFileServiceTest extends WP_UnitTestCase {
 		$zip_path = wp_tempnam( 'abs.elpx' );
 		$zip      = new ZipArchive();
 		$zip->open( $zip_path, ZipArchive::CREATE | ZipArchive::OVERWRITE );
-		$zip->addFromString( 'content.xml', '<package></package>' );
+		$zip->addFromString( 'content.xml', '<ode></ode>' );
 		$zip->addFromString( '/tmp/exe-abs-evil.txt', 'evil' );
 		$zip->close();
 
@@ -427,10 +427,10 @@ class ElpFileServiceTest extends WP_UnitTestCase {
 		$zip->open( $zip_path, ZipArchive::CREATE | ZipArchive::OVERWRITE );
 		$zip->addFromString(
 			'content.xml',
-			'<?xml version="1.0" encoding="UTF-8"?><package><odeProperties>'
+			'<?xml version="1.0" encoding="UTF-8"?><ode><odeProperties>'
 			. '<odeProperty><key>pp_title</key><value>T&lt;script&gt;alert(1)&lt;/script&gt;</value></odeProperty>'
 			. '<odeProperty><key>license</key><value>L&lt;img src=x onerror=alert(1)&gt;</value></odeProperty>'
-			. '</odeProperties></package>'
+			. '</odeProperties></ode>'
 		);
 		$zip->close();
 
@@ -529,7 +529,7 @@ class ElpFileServiceTest extends WP_UnitTestCase {
 		$zip_path = wp_tempnam( 'forbidden.elpx' );
 		$zip      = new ZipArchive();
 		$zip->open( $zip_path, ZipArchive::CREATE | ZipArchive::OVERWRITE );
-		$zip->addFromString( 'content.xml', '<package></package>' );
+		$zip->addFromString( 'content.xml', '<ode></ode>' );
 		$zip->addFromString( 'index.html', '<html><body>ok</body></html>' );
 		$zip->addFromString( '.htaccess', "AddType application/x-httpd-php .txt\n" );
 		$zip->addFromString( 'payload.txt', 'inert text payload' );
@@ -562,7 +562,7 @@ class ElpFileServiceTest extends WP_UnitTestCase {
 		$zip_path = wp_tempnam( 'exec.elpx' );
 		$zip      = new ZipArchive();
 		$zip->open( $zip_path, ZipArchive::CREATE | ZipArchive::OVERWRITE );
-		$zip->addFromString( 'content.xml', '<package></package>' );
+		$zip->addFromString( 'content.xml', '<ode></ode>' );
 		$zip->addFromString( 'index.html', '<html><body>ok</body></html>' );
 		$zip->addFromString( 'payload.php', 'inert placeholder text' );
 		$zip->close();
@@ -683,7 +683,7 @@ class ElpFileServiceTest extends WP_UnitTestCase {
 		wp_delete_file( $archive );
 		$zip = new ZipArchive();
 		$zip->open( $archive, ZipArchive::CREATE );
-		$zip->addFromString( 'content.xml', '<package></package>' );
+		$zip->addFromString( 'content.xml', '<ode></ode>' );
 		$zip->addFromString( 'assets/style.css', 'body{}' );
 		$zip->close();
 
@@ -772,5 +772,23 @@ class ElpFileServiceTest extends WP_UnitTestCase {
 			$this->assertSame( 'elp_not_zip', $result->get_error_code() );
 		}
 		wp_delete_file( $path );
+	}
+
+	/**
+	 * An OpenDocument file is also a ZIP with a content.xml, but not a package.
+	 */
+	public function test_parse_refuses_an_opendocument_file() {
+		$path = wp_tempnam( 'notes.elpx' );
+		$zip  = new ZipArchive();
+		$zip->open( $path, ZipArchive::CREATE | ZipArchive::OVERWRITE );
+		$zip->addFromString( 'mimetype', 'application/vnd.oasis.opendocument.text' );
+		$zip->addFromString( 'content.xml', '<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"/>' );
+		$zip->close();
+
+		$result = $this->service->parse( $path );
+
+		wp_delete_file( $path );
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'elp_invalid', $result->get_error_code() );
 	}
 }

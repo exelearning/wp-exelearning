@@ -178,6 +178,11 @@ class ExeLearning_Elp_File_Service {
 			return new WP_Error( 'elp_xml_error', 'XML Parsing error: ' . ( $error ? $error->message : 'Unknown error' ) );
 		}
 
+		// OpenDocument files are also ZIPs with a content.xml.
+		if ( 'ode' !== $xml->getName() ) {
+			return new WP_Error( 'elp_invalid', __( 'The file is not a valid eXeLearning file (.elpx).', 'exelearning' ) );
+		}
+
 		$this->extract_v3_metadata( $xml );
 
 		return true;
