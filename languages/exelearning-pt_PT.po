@@ -562,6 +562,10 @@ msgid "The pages of an eXeLearning package should only be reachable through the 
 msgstr "As páginas de um pacote do eXeLearning só devem estar acessíveis através do plugin, que as envia com os cabeçalhos que as mantêm separadas deste site."
 
 #: includes/class-site-health.php
+msgid "How to block direct access"
+msgstr "Como bloquear o acesso direto"
+
+#: includes/class-site-health.php
 msgid "Direct access to unpacked eXeLearning packages could not be checked"
 msgstr "Não foi possível verificar o acesso direto aos pacotes do eXeLearning descomprimidos"
 
@@ -572,10 +576,6 @@ msgstr "Os pacotes do eXeLearning descomprimidos são servidos diretamente"
 #: includes/class-site-health.php
 msgid "This web server ignores the access rules the plugin writes in its uploads directory. Block direct access to that directory in the server configuration."
 msgstr "Este servidor web ignora as regras de acesso que o plugin escreve no seu diretório de carregamentos. Bloqueie o acesso direto a esse diretório na configuração do servidor."
-
-#: includes/class-site-health.php
-msgid "How to block direct access"
-msgstr "Como bloquear o acesso direto"
 
 #: includes/class-style-package.php
 msgid "The uploaded file is not a readable ZIP archive."

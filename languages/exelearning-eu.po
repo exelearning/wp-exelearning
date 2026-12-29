@@ -562,6 +562,10 @@ msgid "The pages of an eXeLearning package should only be reachable through the 
 msgstr "eXeLearning pakete baten orriak pluginaren bidez soilik egon beharko lirateke eskuragarri, hark bidaltzen baititu gune honetatik bereizita mantentzen dituzten goiburuekin."
 
 #: includes/class-site-health.php
+msgid "How to block direct access"
+msgstr "Nola blokeatu sarbide zuzena"
+
+#: includes/class-site-health.php
 msgid "Direct access to unpacked eXeLearning packages could not be checked"
 msgstr "Ezin izan da egiaztatu deskonprimitutako eXeLearning paketeetarako sarbide zuzena"
 
@@ -572,10 +576,6 @@ msgstr "Deskonprimitutako eXeLearning paketeak zuzenean zerbitzatzen dira"
 #: includes/class-site-health.php
 msgid "This web server ignores the access rules the plugin writes in its uploads directory. Block direct access to that directory in the server configuration."
 msgstr "Web zerbitzari honek ez ditu kontuan hartzen pluginak bere igoeren direktorioan idazten dituen sarbide-arauak. Blokeatu direktorio horretarako sarbide zuzena zerbitzariaren konfigurazioan."
-
-#: includes/class-site-health.php
-msgid "How to block direct access"
-msgstr "Nola blokeatu sarbide zuzena"
 
 #: includes/class-style-package.php
 msgid "The uploaded file is not a readable ZIP archive."

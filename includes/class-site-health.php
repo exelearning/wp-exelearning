@@ -15,14 +15,15 @@ if ( ! defined( 'WPINC' ) ) {
  * The pages of a package are meant to reach a browser through the content
  * proxy only. An `.htaccess` in the uploads directory refuses them anywhere
  * else, and a web server that does not read `.htaccess` files hands them out.
- * This asks the server for a page in that directory and reports what it does.
+ * This asks the server for files in that directory and reports what it does.
  */
 class ExeLearning_Site_Health {
 
 	/**
-	 * Name of the page the test writes and asks for.
+	 * Kinds of file a browser opens as a document. The test asks for one of each,
+	 * because a server may hand out some by itself and leave the rest to another.
 	 */
-	const PROBE = 'exelearning-access-check.html';
+	const EXTENSIONS = array( 'html', 'svg', 'xml' );
 
 	/**
 	 * Where the README explains the rule a server needs.
@@ -37,14 +38,16 @@ class ExeLearning_Site_Health {
 	 */
 	public function add_test( $tests ) {
 		$tests['direct']['exelearning_content_directory'] = array(
-			'label' => __( 'eXeLearning content directory', 'exelearning' ),
-			'test'  => array( $this, 'test_content_directory' ),
+			'label'     => __( 'eXeLearning content directory', 'exelearning' ),
+			'test'      => array( $this, 'test_content_directory' ),
+			// The test writes in the uploads directory, which is for the web server to do.
+			'skip_cron' => true,
 		);
 		return $tests;
 	}
 
 	/**
-	 * Reports whether the web server serves a page of the content directory.
+	 * Reports whether the web server serves the documents of the content directory.
 	 *
 	 * @return array Site Health result.
 	 */
@@ -64,62 +67,73 @@ class ExeLearning_Site_Health {
 			'test'        => 'exelearning_content_directory',
 		);
 
-		$served = $this->probe_is_served();
+		$served = $this->files_are_served();
+		if ( false === $served ) {
+			return $result;
+		}
+
+		$result['actions'] = sprintf(
+			'<p><a href="%s" target="_blank" rel="noopener">%s</a></p>',
+			esc_url( self::HELP_URL ),
+			esc_html__( 'How to block direct access', 'exelearning' )
+		);
 		if ( null === $served ) {
 			$result['status'] = 'recommended';
 			$result['label']  = __( 'Direct access to unpacked eXeLearning packages could not be checked', 'exelearning' );
-		} elseif ( $served ) {
-			$result['status']       = 'critical';
-			$result['label']        = __( 'Unpacked eXeLearning packages are served directly', 'exelearning' );
-			$result['description'] .= sprintf(
-				'<p>%s</p>',
-				esc_html__( 'This web server ignores the access rules the plugin writes in its uploads directory. Block direct access to that directory in the server configuration.', 'exelearning' )
-			);
-			$result['actions']      = sprintf(
-				'<p><a href="%s" target="_blank" rel="noopener">%s</a></p>',
-				esc_url( self::HELP_URL ),
-				esc_html__( 'How to block direct access', 'exelearning' )
-			);
+			return $result;
 		}
 
+		$result['status']       = 'critical';
+		$result['label']        = __( 'Unpacked eXeLearning packages are served directly', 'exelearning' );
+		$result['description'] .= sprintf(
+			'<p>%s</p>',
+			esc_html__( 'This web server ignores the access rules the plugin writes in its uploads directory. Block direct access to that directory in the server configuration.', 'exelearning' )
+		);
 		return $result;
 	}
 
 	/**
-	 * Writes a page next to the unpacked packages and asks the server for it.
+	 * Writes a file of each kind next to the unpacked packages and asks the server for it.
 	 *
-	 * @return bool|null Whether the server returned the page, or null when that could not be told.
+	 * @return bool|null True when the server returned one, false when it refused them all,
+	 *                   null when its answers do not tell.
 	 */
-	private function probe_is_served() {
+	private function files_are_served() {
 		$uploads   = wp_upload_dir();
 		$directory = trailingslashit( $uploads['basedir'] ) . 'exelearning/';
-		if ( ! wp_mkdir_p( $directory ) ) {
+		if ( ! wp_mkdir_p( $directory ) || ! wp_is_writable( $directory ) ) {
 			return null;
 		}
 		ExeLearning_Elp_Upload_Handler::write_security_htaccess();
 
-		// A page that answers in place of this one, such as a themed 404, does not carry the mark.
-		$mark = wp_generate_password( 24, false );
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-		if ( false === file_put_contents( $directory . self::PROBE, '<!doctype html><title>' . $mark . '</title>' ) ) {
-			return null;
-		}
+		foreach ( self::EXTENSIONS as $extension ) {
+			// A name of its own keeps this run apart from another one and from the answer a cache holds.
+			$mark = wp_generate_uuid4();
+			$name = 'exelearning-access-check-' . $mark . '.' . $extension;
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+			if ( false === file_put_contents( $directory . $name, $mark ) ) {
+				return null;
+			}
+			$response = wp_remote_get(
+				trailingslashit( $uploads['baseurl'] ) . 'exelearning/' . $name,
+				array(
+					'timeout'   => 5,
+					/** This filter is documented in wp-includes/class-wp-http-streams.php */
+					'sslverify' => apply_filters( 'https_local_ssl_verify', false ),
+				)
+			);
+			wp_delete_file( $directory . $name );
 
-		$response = wp_remote_get(
-			trailingslashit( $uploads['baseurl'] ) . 'exelearning/' . self::PROBE,
-			array(
-				'timeout'     => 5,
-				'redirection' => 0,
-				/** This filter is documented in wp-includes/class-wp-http-streams.php */
-				'sslverify'   => apply_filters( 'https_local_ssl_verify', false ),
-			)
-		);
-		wp_delete_file( $directory . self::PROBE );
-
-		if ( is_wp_error( $response ) ) {
-			return null;
+			$code = wp_remote_retrieve_response_code( $response );
+			if ( 200 === $code && str_contains( wp_remote_retrieve_body( $response ), $mark ) ) {
+				return true;
+			}
+			// Only a refusal tells that the server keeps the file. A failed request, a login,
+			// an error or a page in place of the file tell nothing about it.
+			if ( 403 !== $code && 404 !== $code ) {
+				return null;
+			}
 		}
-		return 200 === wp_remote_retrieve_response_code( $response )
-			&& str_contains( wp_remote_retrieve_body( $response ), $mark );
+		return false;
 	}
 }

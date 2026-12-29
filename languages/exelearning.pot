@@ -597,6 +597,10 @@ msgid "The pages of an eXeLearning package should only be reachable through the 
 msgstr ""
 
 #: includes/class-site-health.php
+msgid "How to block direct access"
+msgstr ""
+
+#: includes/class-site-health.php
 msgid "Direct access to unpacked eXeLearning packages could not be checked"
 msgstr ""
 
@@ -606,10 +610,6 @@ msgstr ""
 
 #: includes/class-site-health.php
 msgid "This web server ignores the access rules the plugin writes in its uploads directory. Block direct access to that directory in the server configuration."
-msgstr ""
-
-#: includes/class-site-health.php
-msgid "How to block direct access"
 msgstr ""
 
 #: includes/class-style-package.php

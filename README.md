@@ -211,7 +211,9 @@ location ^~ /wp-content/uploads/exelearning/ {
 }
 ```
 
-**Tools → Site Health** reports whether the server hands out a page of that directory.
+**Tools → Site Health** asks the server for an HTML, an SVG and an XML file of that
+directory and reports whether it hands one out. The test passes when the server refuses
+them with a 403 or a 404. Any other answer leaves it without a verdict.
 
 ## Issues and Support
 

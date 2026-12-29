@@ -563,6 +563,10 @@ msgid "The pages of an eXeLearning package should only be reachable through the 
 msgstr "Paginile unui pachet eXeLearning ar trebui să fie accesibile numai prin modul, care le trimite cu anteturile ce le țin separate de acest site."
 
 #: includes/class-site-health.php
+msgid "How to block direct access"
+msgstr "Cum se blochează accesul direct"
+
+#: includes/class-site-health.php
 msgid "Direct access to unpacked eXeLearning packages could not be checked"
 msgstr "Accesul direct la pachetele eXeLearning dezarhivate nu a putut fi verificat"
 
@@ -573,10 +577,6 @@ msgstr "Pachetele eXeLearning dezarhivate sunt servite direct"
 #: includes/class-site-health.php
 msgid "This web server ignores the access rules the plugin writes in its uploads directory. Block direct access to that directory in the server configuration."
 msgstr "Acest server web ignoră regulile de acces pe care modulul le scrie în directorul său de încărcări. Blochează accesul direct la acel director în configurația serverului."
-
-#: includes/class-site-health.php
-msgid "How to block direct access"
-msgstr "Cum se blochează accesul direct"
 
 #: includes/class-style-package.php
 msgid "The uploaded file is not a readable ZIP archive."
