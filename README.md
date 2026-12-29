@@ -220,6 +220,8 @@ proxy**, which sends every file of a package through the plugin.
 its requests arrive. Then it asks for an HTML, an XHTML, an SVG and an XML file next to the
 unpacked packages and reports whether the server hands one out. The test passes when the
 server refuses them all with a 403 or a 404. Any other answer leaves it without a verdict.
+Those kinds are a sample. A rule that refuses only them passes the test and may still
+hand out other documents, so use the rule above.
 
 ## Issues and Support
 

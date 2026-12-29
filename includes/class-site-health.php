@@ -119,11 +119,8 @@ class ExeLearning_Site_Health {
 			if ( true === $answer ) {
 				return true;
 			}
-			if ( 0 === $answer ) {
-				return null;
-			}
-			// A login, an error or a page in place of the document tell nothing about it,
-			// and the server may still hand out another kind.
+			// A login, an error, a page in place of the document or no answer tell nothing
+			// about it, and the server may still hand out another kind.
 			$refused = $refused && ( 403 === $answer || 404 === $answer );
 		}
 		return $refused ? false : null;

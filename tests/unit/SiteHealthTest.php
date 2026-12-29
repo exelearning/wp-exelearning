@@ -147,10 +147,15 @@ class SiteHealthTest extends WP_UnitTestCase {
 	 * A server that hands out one kind of document fails the test, whatever it does with the others.
 	 */
 	public function test_is_critical_when_the_server_serves_one_kind_of_document() {
-		foreach ( array( 403, 500 ) as $other ) {
+		$others = array(
+			$this->response( 403 ),
+			$this->response( 500 ),
+			new WP_Error( 'http_request_failed', 'Connection reset' ),
+		);
+		foreach ( $others as $other ) {
 			$this->serve_documents(
 				function ( $path ) use ( $other ) {
-					return str_ends_with( $path, '.svg' ) ? $this->file( $path ) : $this->response( $other );
+					return str_ends_with( $path, '.svg' ) ? $this->file( $path ) : $other;
 				}
 			);
 
@@ -201,9 +206,9 @@ class SiteHealthTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A request for a document that gets no answer ends the test there.
+	 * Requests for the documents that get no answer say nothing about the server either.
 	 */
-	public function test_is_recommended_when_a_request_fails() {
+	public function test_is_recommended_when_the_requests_fail() {
 		$this->serve_documents(
 			function () {
 				return new WP_Error( 'http_request_failed', 'Connection refused' );
@@ -211,7 +216,7 @@ class SiteHealthTest extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( 'recommended', $this->site_health->test_content_directory()['status'] );
-		$this->assertCount( 2, $this->requested );
+		$this->assertCount( 6, $this->requested );
 	}
 
 	/**
