@@ -44,9 +44,10 @@ class SiteHealthTest extends WP_UnitTestCase {
 	/**
 	 * Answer the requests of the test in place of a web server.
 	 *
-	 * @param callable $answer Receives the path of the requested file and returns the response.
+	 * @param callable $answer Receives the path of the requested file and its address, and returns the response.
 	 */
 	private function serve( $answer ) {
+		$this->requested = array();
 		remove_all_filters( 'pre_http_request' );
 		add_filter(
 			'pre_http_request',
@@ -54,10 +55,24 @@ class SiteHealthTest extends WP_UnitTestCase {
 				$this->requested[]  = $url;
 				$this->request_args = $args;
 				$uploads            = wp_upload_dir();
-				return $answer( str_replace( $uploads['baseurl'], $uploads['basedir'], $url ) );
+				return $answer( str_replace( $uploads['baseurl'], $uploads['basedir'], $url ), $url );
 			},
 			10,
 			3
+		);
+	}
+
+	/**
+	 * A server that hands out the files of the uploads directory, and answers
+	 * for the documents of the content directory as the test says.
+	 *
+	 * @param callable $answer Receives the path of the requested document and returns the response.
+	 */
+	private function serve_documents( $answer ) {
+		$this->serve(
+			function ( $path ) use ( $answer ) {
+				return str_contains( $path, '/exelearning/' ) ? $answer( $path ) : $this->file( $path );
+			}
 		);
 	}
 
@@ -110,10 +125,10 @@ class SiteHealthTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A server that hands out the page fails the test, and is not asked for anything else.
+	 * A server that hands out the page fails the test, and is not asked for the other documents.
 	 */
 	public function test_is_critical_when_the_server_serves_the_page() {
-		$this->serve(
+		$this->serve_documents(
 			function ( $path ) {
 				return $this->file( $path );
 			}
@@ -125,29 +140,31 @@ class SiteHealthTest extends WP_UnitTestCase {
 		$this->assertSame( 'exelearning_content_directory', $result['test'] );
 		$this->assertSame( 2, substr_count( $result['description'], '<p>' ) );
 		$this->assertStringContainsString( '<a href=', $result['actions'] );
-		$this->assertCount( 1, $this->requested );
+		$this->assertCount( 2, $this->requested );
 	}
 
 	/**
-	 * A server that refuses the page and hands out another kind of document fails the test too.
+	 * A server that hands out one kind of document fails the test, whatever it does with the others.
 	 */
-	public function test_is_critical_when_the_server_serves_only_another_kind_of_document() {
-		$this->serve(
-			function ( $path ) {
-				return str_ends_with( $path, '.svg' ) ? $this->file( $path ) : $this->response( 403 );
-			}
-		);
+	public function test_is_critical_when_the_server_serves_one_kind_of_document() {
+		foreach ( array( 403, 500 ) as $other ) {
+			$this->serve_documents(
+				function ( $path ) use ( $other ) {
+					return str_ends_with( $path, '.svg' ) ? $this->file( $path ) : $this->response( $other );
+				}
+			);
 
-		$this->assertSame( 'critical', $this->site_health->test_content_directory()['status'] );
+			$this->assertSame( 'critical', $this->site_health->test_content_directory()['status'] );
+		}
 	}
 
 	/**
-	 * A server that refuses every file passes the test.
+	 * A server that refuses every document passes the test.
 	 */
-	public function test_is_good_when_the_server_refuses_the_files() {
+	public function test_is_good_when_the_server_refuses_the_documents() {
 		$labels = array();
 		foreach ( array( 403, 404 ) as $code ) {
-			$this->serve(
+			$this->serve_documents(
 				function () use ( $code ) {
 					return $this->response( $code, 'Refused' );
 				}
@@ -166,22 +183,13 @@ class SiteHealthTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An answer that is neither the file nor a refusal says nothing about the server.
+	 * An answer that is neither the document nor a refusal says nothing about the server.
 	 */
-	public function test_is_recommended_when_the_answer_is_not_a_refusal() {
-		$answers = array(
-			$this->response( 200, '<!doctype html><title>Checking your browser</title>' ),
-			$this->response( 301 ),
-			$this->response( 401 ),
-			$this->response( 500 ),
-			$this->response( 503 ),
-			new WP_Error( 'http_request_failed', 'Connection refused' ),
-		);
-		foreach ( $answers as $answer ) {
-			$this->requested = array();
-			$this->serve(
-				function () use ( $answer ) {
-					return $answer;
+	public function test_is_recommended_when_an_answer_is_not_a_refusal() {
+		foreach ( array( 200, 301, 401, 500, 503 ) as $code ) {
+			$this->serve_documents(
+				function ( $path ) use ( $code ) {
+					return str_ends_with( $path, '.htm' ) ? $this->response( $code, 'Checking your browser' ) : $this->response( 403 );
 				}
 			);
 
@@ -189,8 +197,64 @@ class SiteHealthTest extends WP_UnitTestCase {
 
 			$this->assertSame( 'recommended', $result['status'] );
 			$this->assertStringContainsString( '<a href=', $result['actions'] );
+		}
+	}
+
+	/**
+	 * A request for a document that gets no answer ends the test there.
+	 */
+	public function test_is_recommended_when_a_request_fails() {
+		$this->serve_documents(
+			function () {
+				return new WP_Error( 'http_request_failed', 'Connection refused' );
+			}
+		);
+
+		$this->assertSame( 'recommended', $this->site_health->test_content_directory()['status'] );
+		$this->assertCount( 2, $this->requested );
+	}
+
+	/**
+	 * Refusals count only when the requests of the test reach the uploads directory.
+	 * Something in front of the server may refuse them all.
+	 */
+	public function test_is_recommended_when_the_uploads_directory_does_not_answer() {
+		$answers = array(
+			$this->response( 403, 'Refused' ),
+			$this->response( 404 ),
+			$this->response( 200, 'Checking your browser' ),
+			new WP_Error( 'http_request_failed', 'Connection refused' ),
+		);
+		foreach ( $answers as $answer ) {
+			$this->serve(
+				function () use ( $answer ) {
+					return $answer;
+				}
+			);
+
+			$this->assertSame( 'recommended', $this->site_health->test_content_directory()['status'] );
 			$this->assertCount( 1, $this->requested );
 		}
+	}
+
+	/**
+	 * A page that answers in place of a file may repeat its address, and is not the file.
+	 */
+	public function test_a_page_that_repeats_the_address_is_not_the_file() {
+		$this->serve_documents(
+			function ( $path ) {
+				return $this->response( 200, '<a href="/login?redirect_to=' . $path . '">Log in</a>' );
+			}
+		);
+		$this->assertSame( 'recommended', $this->site_health->test_content_directory()['status'] );
+
+		$this->serve(
+			function ( $path, $url ) {
+				return $this->response( 200, 'Not found: ' . $url );
+			}
+		);
+		$this->assertSame( 'recommended', $this->site_health->test_content_directory()['status'] );
+		$this->assertCount( 1, $this->requested );
 	}
 
 	/**
@@ -199,7 +263,7 @@ class SiteHealthTest extends WP_UnitTestCase {
 	public function test_labels_tell_the_states_apart() {
 		$labels = array();
 		foreach ( array( 200, 403, 500 ) as $code ) {
-			$this->serve(
+			$this->serve_documents(
 				function ( $path ) use ( $code ) {
 					return 200 === $code ? $this->file( $path ) : $this->response( $code );
 				}
@@ -211,10 +275,11 @@ class SiteHealthTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The files are one of each kind of document, next to the unpacked packages, and do not stay there.
+	 * The test asks for a text file of the uploads directory and for a document of each kind
+	 * next to the unpacked packages, and none of them stays there.
 	 */
-	public function test_requests_a_file_of_each_kind_and_removes_them() {
-		$this->serve(
+	public function test_requests_a_document_of_each_kind_and_removes_the_files() {
+		$this->serve_documents(
 			function ( $path ) {
 				$this->assertFileExists( $path );
 				return $this->response( 403 );
@@ -223,38 +288,46 @@ class SiteHealthTest extends WP_UnitTestCase {
 
 		$this->site_health->test_content_directory();
 
-		$uploads   = wp_upload_dir();
-		$directory = $uploads['basedir'] . '/exelearning/';
-		$this->assertCount( 3, $this->requested );
-		foreach ( array( 'html', 'svg', 'xml' ) as $index => $extension ) {
-			$this->assertStringStartsWith( $uploads['baseurl'] . '/exelearning/exelearning-access-check-', $this->requested[ $index ] );
-			$this->assertStringEndsWith( '.' . $extension, $this->requested[ $index ] );
+		$uploads = wp_upload_dir();
+		$this->assertCount( 6, $this->requested );
+		$this->assertMatchesRegularExpression(
+			'~^' . preg_quote( $uploads['baseurl'], '~' ) . '/exelearning-access-check-[0-9a-f-]{36}\.txt$~',
+			$this->requested[0]
+		);
+		foreach ( array( 'html', 'htm', 'xhtml', 'svg', 'xml' ) as $index => $extension ) {
+			$this->assertMatchesRegularExpression(
+				'~^' . preg_quote( $uploads['baseurl'], '~' ) . '/exelearning/exelearning-access-check-[0-9a-f-]{36}\.' . $extension . '$~',
+				$this->requested[ $index + 1 ]
+			);
 		}
-		$this->assertSame( array(), glob( $directory . 'exelearning-access-check-*' ) );
-		$this->assertFileExists( $directory . '.htaccess' );
+		$this->assertSame( array(), glob( $uploads['basedir'] . '/exelearning-access-check-*' ) );
+		$this->assertSame( array(), glob( $uploads['basedir'] . '/exelearning/exelearning-access-check-*' ) );
+		$this->assertFileExists( $uploads['basedir'] . '/exelearning/.htaccess' );
 	}
 
 	/**
 	 * A name of its own keeps a run apart from another one and from a cached answer.
 	 */
 	public function test_each_run_asks_for_names_of_its_own() {
-		$this->serve(
-			function () {
-				return $this->response( 403 );
-			}
-		);
+		$requested = array();
+		foreach ( array( 1, 2 ) as $run ) {
+			$this->serve_documents(
+				function () {
+					return $this->response( 403 );
+				}
+			);
+			$this->site_health->test_content_directory();
+			$requested = array_merge( $requested, $this->requested );
+		}
 
-		$this->site_health->test_content_directory();
-		$this->site_health->test_content_directory();
-
-		$this->assertCount( 6, array_unique( $this->requested ) );
+		$this->assertCount( 12, array_unique( $requested ) );
 	}
 
 	/**
 	 * A redirect is followed to the place where the file would be.
 	 */
 	public function test_follows_redirects() {
-		$this->serve(
+		$this->serve_documents(
 			function () {
 				return $this->response( 403 );
 			}

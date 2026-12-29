@@ -23,7 +23,7 @@ class ExeLearning_Site_Health {
 	 * Kinds of file a browser opens as a document. The test asks for one of each,
 	 * because a server may hand out some by itself and leave the rest to another.
 	 */
-	const EXTENSIONS = array( 'html', 'svg', 'xml' );
+	const DOCUMENTS = array( 'html', 'htm', 'xhtml', 'svg', 'xml' );
 
 	/**
 	 * Where the README explains the rule a server needs.
@@ -93,47 +93,71 @@ class ExeLearning_Site_Health {
 	}
 
 	/**
-	 * Writes a file of each kind next to the unpacked packages and asks the server for it.
+	 * Asks the server for a document of each kind next to the unpacked packages.
 	 *
 	 * @return bool|null True when the server returned one, false when it refused them all,
 	 *                   null when its answers do not tell.
 	 */
 	private function files_are_served() {
 		$uploads   = wp_upload_dir();
-		$directory = trailingslashit( $uploads['basedir'] ) . 'exelearning/';
-		if ( ! wp_mkdir_p( $directory ) || ! wp_is_writable( $directory ) ) {
+		$directory = trailingslashit( $uploads['basedir'] );
+		$address   = trailingslashit( $uploads['baseurl'] );
+		if ( ! wp_mkdir_p( $directory . 'exelearning' ) ) {
 			return null;
 		}
 		ExeLearning_Elp_Upload_Handler::write_security_htaccess();
 
-		foreach ( self::EXTENSIONS as $extension ) {
-			// A name of its own keeps this run apart from another one and from the answer a cache holds.
-			$mark = wp_generate_uuid4();
-			$name = 'exelearning-access-check-' . $mark . '.' . $extension;
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-			if ( false === file_put_contents( $directory . $name, $mark ) ) {
-				return null;
-			}
-			$response = wp_remote_get(
-				trailingslashit( $uploads['baseurl'] ) . 'exelearning/' . $name,
-				array(
-					'timeout'   => 5,
-					/** This filter is documented in wp-includes/class-wp-http-streams.php */
-					'sslverify' => apply_filters( 'https_local_ssl_verify', false ),
-				)
-			);
-			wp_delete_file( $directory . $name );
+		// Something in front of the server may refuse every request of the test. A refusal
+		// counts only when a file that no rule of the plugin covers arrives.
+		if ( true !== $this->fetch( $directory, $address, 'txt' ) ) {
+			return null;
+		}
 
-			$code = wp_remote_retrieve_response_code( $response );
-			if ( 200 === $code && str_contains( wp_remote_retrieve_body( $response ), $mark ) ) {
+		$refused = true;
+		foreach ( self::DOCUMENTS as $extension ) {
+			$answer = $this->fetch( $directory . 'exelearning/', $address . 'exelearning/', $extension );
+			if ( true === $answer ) {
 				return true;
 			}
-			// Only a refusal tells that the server keeps the file. A failed request, a login,
-			// an error or a page in place of the file tell nothing about it.
-			if ( 403 !== $code && 404 !== $code ) {
+			if ( 0 === $answer ) {
 				return null;
 			}
+			// A login, an error or a page in place of the document tell nothing about it,
+			// and the server may still hand out another kind.
+			$refused = $refused && ( 403 === $answer || 404 === $answer );
 		}
-		return false;
+		return $refused ? false : null;
+	}
+
+	/**
+	 * Writes a file, asks the server for it and removes it.
+	 *
+	 * @param string $directory Directory of the file, with a trailing slash.
+	 * @param string $address   Address of that directory, with a trailing slash.
+	 * @param string $extension Extension of the file.
+	 * @return true|int True when the server returned the file, or else the status code of
+	 *                  its answer, 0 when there was none.
+	 */
+	private function fetch( $directory, $address, $extension ) {
+		// A name of its own keeps this run apart from another one and from the answer a cache holds.
+		$name = 'exelearning-access-check-' . wp_generate_uuid4() . '.' . $extension;
+		// A page that answers in place of the file may repeat its name, and does not know its content.
+		$content = wp_generate_uuid4();
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		if ( ! wp_is_writable( $directory ) || false === file_put_contents( $directory . $name, $content ) ) {
+			return 0;
+		}
+		$response = wp_remote_get(
+			$address . $name,
+			array(
+				'timeout'   => 5,
+				/** This filter is documented in wp-includes/class-wp-http-streams.php */
+				'sslverify' => apply_filters( 'https_local_ssl_verify', false ),
+			)
+		);
+		wp_delete_file( $directory . $name );
+
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		return 200 === $code && str_contains( wp_remote_retrieve_body( $response ), $content ) ? true : $code;
 	}
 }

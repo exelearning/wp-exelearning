@@ -211,9 +211,15 @@ location ^~ /wp-content/uploads/exelearning/ {
 }
 ```
 
-**Tools → Site Health** asks the server for an HTML, an SVG and an XML file of that
-directory and reports whether it hands one out. The test passes when the server refuses
-them with a 403 or a 404. Any other answer leaves it without a verdict.
+As with the `.htaccess` file, the server then refuses the files of a package whose type is
+not in that list, such as office documents. If your packages link to files like those, turn
+on **Settings → eXeLearning → Asset delivery → Serve package assets through the WordPress
+proxy**, which sends every file of a package through the plugin.
+
+**Tools → Site Health** first asks for a text file of the uploads directory, to see that
+its requests arrive. Then it asks for an HTML, an XHTML, an SVG and an XML file next to the
+unpacked packages and reports whether the server hands one out. The test passes when the
+server refuses them all with a 403 or a 404. Any other answer leaves it without a verdict.
 
 ## Issues and Support
 
